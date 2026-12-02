@@ -34,18 +34,37 @@ You can view the API documentation as static HTML documents from `docs\index.htm
 
 # Supported translations
 
+Passage text is fetched from Bible Gateway when you ask for it. It is not shipped with this package. Each downloaded file records that translation's copyright page on Bible Gateway. You are responsible for following that translation's licence and Bible Gateway's terms.
+
+`get_passage` and the downloaders accept the book names of that translation. `search` accepts any reference Bible Gateway's own search box accepts. Hebrew, Greek and the Orthodox Jewish Bible also accept the usual English book names. Hebrew is returned in logical Unicode order (with vowel points and cantillation kept) and normalised to NFC, so a bidirectional-aware display shows it right to left. Greek is normalised to NFC as well.
+
+Chapter counts follow that edition. The Westminster Leningrad Codex, the Tree of Life Version, the New American Bible Revised Edition and the New Catholic Bible use the Hebrew chapter division in which Joel has 4 chapters and Malachi has 3. Catholic editions may keep the additions inside Esther or Daniel instead of as separate books, so those books are longer than in the NIV.
+
 ## English
 
-- AMP
-- ASV
 - AKJV
+- AMP
+- AMPC
+- ASV
 - BRG
+- CEB (deuterocanon)
+- CEV
 - CSB
+- CSBA
+- DARBY
+- DLNT (New Testament)
+- DRA (deuterocanon; Esther 16, Daniel 14)
+- EASY
 - EHV
+- ERV
 - ESV
 - ESVUK
+- EXB
+- GNT (deuterocanon)
 - GNV
 - GW
+- HCSB
+- ICB
 - ISV
 - JUB
 - KJV
@@ -53,24 +72,142 @@ You can view the API documentation as static HTML documents from `docs\index.htm
 - LEB
 - LSB
 - MEV
+- MOUNCE (New Testament reverse interlinear: English word, then its transliterated lemma)
+- NABRE (deuterocanon; Daniel 14, Joel 4, Malachi 3)
 - NASB
 - NASB1995
+- NCB (deuterocanon; Esther 9, Daniel 14, Joel 4, Malachi 3)
+- NCV
 - NET
+- NIRV
 - NIV
 - NIVUK
 - NKJV
 - NLT
 - NLV
 - NOG
+- NRSVA (deuterocanon)
 - NRSV
+- NRSVACE (deuterocanon; Daniel 14)
+- NRSVCE (deuterocanon; Daniel 14)
 - NRSVUE
+- NTFE (New Testament)
+- OJB (transliterated book names, English names also accepted)
+- RGT
 - RSV
+- RSVCE (deuterocanon; Daniel 14)
+- TLB
+- TLV (Joel 4, Malachi 3)
+- VOICE
+- WE (New Testament)
 - WEB
+- WYC (deuterocanon)
 - YLT
 
-## Español
+NRSV and NRSVUE still omit the Apocrypha from this list. The experimental NRSVUE Apocrypha extractor covers that edition.
 
-- RVA
+By default, the Expanded Bible's bracketed expansion notes, The Voice's commentary asides, and inline verse headings such as the NABRE's are omitted. Short asides that are part of The Voice's script are kept. Set `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` on the Web Extractor or a downloader to keep the corresponding text. Headings in their own heading elements are still omitted.
+
+Italic words, such as those the NKJV supplies for clarity, are plain text unless `show_italics` is set. That flag turns the Latin letters into Unicode italic letters. Digits and punctuation have no italic form, so they stay upright inside the italic span.
+
+## Hebrew
+
+- HHH (New Testament; Habrit Hakhadasha/Haderekh). Some book names are the abbreviated forms Bible Gateway publishes.
+- WLC (Old Testament; Westminster Leningrad Codex. Joel has 4 chapters and Malachi has 3.)
+
+## Greek
+
+SBLGNT, TR1550, TR1894 and WHNU share one set of book titles, such as `ΚΑΤΑ ΙΩΑΝΝΗΝ`. THGNT uses its own titles, such as `ΕΥΑΓΓΕΛΙΟΝ ΚΑΤΑ ΙΩΑΝΝΗΝ`. TR1550, TR1894 and WHNU are the unaccented texts Bible Gateway serves. SBLGNT and THGNT keep polytonic Greek.
+
+- SBLGNT (New Testament)
+- THGNT (New Testament)
+- TR1550 (New Testament)
+- TR1894 (New Testament)
+- WHNU (New Testament)
+
+## Other languages
+
+Each edition uses the book names and chapter counts on its Bible Gateway book list, and also accepts the English book names. A book the edition does not publish has a chapter count of 0. Deuterocanonical books are included only when that edition lists them.
+
+- Albanian: ALB
+- Amuzgo Guerrero: AMU (New Testament)
+- Arabic: ERV-AR, NAV
+- Awadhi: ERV-AWA
+- Bengali: BERV
+- Bulgarian: BG1940, BOB (deuterocanon; Daniel 14; Psalm 151), BPB, BULG, CBT (Joel 4, Malachi 3), ERV-BG (New Testament)
+- Cebuano: APSD-CEB
+- Cherokee: CHR (New Testament)
+- Chhattisgarhi: NCA (New Testament)
+- Chichewa: CCL
+- Chinanteco de Comaltepec: CCO (New Testament)
+- Chinese: CCB, CCBT, CNVS, CNVT, CSBS (New Testament), CSBT (New Testament), CUV, CUVMPS, CUVMPT, CUVS, ERV-ZH (New Testament), RCU17SS, RCU17TS
+- Croatian: CRO (New Testament), HNZ-RI (New Testament), SHP
+- Czech: B21 (Joel 4, Malachi 3), SNC (New Testament)
+- Danish: BPH (Joel 4, Malachi 3), DN1933
+- Dutch: BB, HTB
+- Español: BLP (Joel 4, Malachi 3), BLPH (Joel 4, Malachi 3), CST, DHH, JBS, LBLA, NBLA, NBV, NTV, NVI, PDT, RVA, RVA-2015, RVC, RVR1960, RVR1977, RVR1995, SRV-BRG, TLA
+- Finnish: R1933
+- French: BDS (Joel 4, Malachi 3), LSG, NEG1979, SG21 (Joel 4, Malachi 3)
+- German: HOF (Joel 4, Malachi 3), LUTH1545, NGU-DE (New Testament and Psalms), SCH1951 (Joel 4, Malachi 3), SCH2000 (Joel 4, Malachi 3)
+- Gujarati: GERV
+- Haitian Creole: HCV, VKF (New Testament)
+- Hawai‘i Pidgin: HWP (New Testament)
+- Hiligaynon: HLGN
+- Hindi: ERV-HI, SHB (New Testament)
+- Hungarian: ERV-HU, KAR, NT-HU (Joel 4, Malachi 3)
+- Icelandic: ICELAND
+- Indonesian: AMD (New Testament)
+- Italian: BDG (New Testament), CEI (Joel 4, Malachi 3, Daniel 14), LND, NR1994, NR2006
+- Jakaltek: JAC (New Testament)
+- Japanese: JERV (New Testament), JLB
+- K'iche': QUT (New Testament)
+- Kannada: KERV
+- Kaqchikel: CKW (New Testament)
+- Kekchi: KEK (New Testament)
+- Korean: KLB, KOERV
+- Latin: VULGATE (Daniel 14, Esther 16)
+- Low German: REIMER (New Testament, Psalms and Proverbs)
+- Luganda: LCB
+- Macedonian: MNT (New Testament)
+- Mam: MVC (New Testament), MVJ (New Testament)
+- Maori: MAORI
+- Marathi: ERV-MR
+- Nahuatl: NGU (New Testament)
+- Nepali: ERV-NE
+- Norwegian: DNB1930, LB (New Testament)
+- Oriya: ERV-OR
+- Pipil: NBTN (New Testament)
+- Polish: NP (New Testament), SZ-PL (New Testament), UBG (New Testament, Psalms and Proverbs)
+- Portuguese: ARC, NTLH, NVI-PT, NVT, OL, VFL
+- Punjabi: ERV-PA
+- Quichua: MTDS (New Testament)
+- Romanian: NTLR, RMNN
+- Russian: CARS, CARSA, CARST, ERV-RU, NRT, RUSV
+- Serbian: ERV-SR, NSP
+- Slovak: NPK (New Testament)
+- Somali: SOM
+- Sorani: KSS
+- Swahili: SNT (New Testament), TKU (New Testament)
+- Swedish: NUB, SFB, SFB15, SV1917, SVL
+- Tagalog: ABTAG1978, ABTAG2001, ADB1905, ASND, FSV (New Testament), MBBTAG, MBBTAG-DC (Joel 4, Malachi 3, Daniel 14), SND (New Testament)
+- Tamil: ERV-TA
+- Telugu: TERV
+- Thai: ERV-TH, NTV-BIBLE, TNCV
+- Twi: NA-TWI (New Testament and Psalms)
+- Ukrainian: ERV-UK, UKR
+- Urdu: ERV-UR
+- Uspanteko: USP (New Testament)
+- Vietnamese: BD2011, BPT, NVB
+- Welsh: BWM
+- Yoruba: BYO
+
+## Not supported yet
+
+These Bible Gateway editions are still unsupported:
+
+- **MSG** and **PHILLIPS** number passages in ranges (for example verses 2–11 as one block) that do not map onto one verse number per passage.
+- **CJB** and **NMB** were removed after numbering regressions on Bible Gateway (CJB psalms that start at verse 0, and NMB no longer returning Mark 9:1 on its own). Those regressions are still present.
+- Editions with no passage text to extract: the New Amharic Standard Version, Pavithar Bible, Bible Kralická, the Farsi New Testament, Kitaaba Qulqulluu, and the 1979 Slovak Bible.
 
 # Usage
 

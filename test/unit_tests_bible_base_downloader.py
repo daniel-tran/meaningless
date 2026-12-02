@@ -294,6 +294,21 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(downloaded_file['1 John'], dry_run_contents['1 John'],
                          'Incorrect number of passages downloaded')
 
+    def test_base_download_hidden_numbers_align_omitted_passage(self):
+        # Numbers are hidden, so alignment uses the omitted-passage list. This runs in-process so the
+        # branch is measured; the default downloader uses child processes.
+        bible = BaseDownloader(file_writing_function=yaml_file_interface.write, get_raw_output=True,
+                               translation='NLT', show_passage_numbers=False, enable_multiprocessing=False)
+        document = bible.download_passages('Romans', 16, 23, 25)
+        self.assertEqual(document['Romans'][16][24], '', 'Omitted passage was not left empty')
+        self.assertNotEqual(document['Romans'][16][23], '', 'Neighbouring passage is missing')
+
+    def test_base_download_with_inline_notes(self):
+        bible = BaseDownloader(file_writing_function=yaml_file_interface.write, get_raw_output=True,
+                               translation='EXB', show_inline_notes=True, enable_multiprocessing=False)
+        document = bible.download_passage('Ecclesiastes', 1, 2)
+        self.assertIn('or Preacher', document['Ecclesiastes'][1][2], 'Inline note was not kept')
+
 
 if __name__ == "__main__":
     unittest.main()

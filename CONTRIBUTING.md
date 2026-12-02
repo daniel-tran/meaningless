@@ -72,14 +72,14 @@ At minimum, the support for both old and new behaviour should be maintained for 
 2. The old behaviour is maintained along with the new behaviour into the foreseeable future.
 
 ## Supporting a new translations
-- Add a new translation code to the appropriate method under `meaningless\utilities\common.py`.
-- Add a new test case to `system_tests_bible_translations.py` for the new translation. This is used to validate end-to-end correctness.
-  - Add all the necessary test data files under `test\static\system_tests_bible_translations` in a new folder named according to the new translation. You can use the helper script under `experimental\system_test_helper.py` to make this process easier.
+- Add the book names and chapter counts to `meaningless\utilities\translation_data.py` when they are not the standard English (or Spanish) list. Use the names Bible Gateway puts in its passage links, including a separate list when an edition spells the books differently. Record chapter-count differences and deuterocanonical books there too.
+- Add a new translation code in `meaningless\utilities\common.py`, usually through `_build_translation`. Set the testament mode for Old-Testament-only or New-Testament-only editions. Add English aliases when the canonical book names are not English.
+- Add a test case to `test\system_tests_bible_translations.py` and the matching files under `test\static\system_tests_bible_translations`. A public-domain edition stores the baseline passages and the omitted-passage verses in a folder named for the translation. A copyrighted edition adds SHA-256 digests of whole chapters (the Revelation 21 baseline and each omitted-passage chapter) to `copyrighted_chapter_digests.json`. The omitted-passage check downloads only the chapters that contain the checked verses. Pass `translation_contains_ot=False` or `translation_contains_nt=False` when the edition does not include that testament.
+- Add a Web Extractor test that fetches one short passage and checks it has no footnote, cross-reference or heading leakage.
 - Make appropriate modifications to the Web Extractor to account for translation-specific components, such as double spaces and in-line translation notes.
   - Add unit tests for the Web Extractor to test these specific changes.
   - Run all the Web Extractor unit tests to ensure stable behaviour with said changes.
-- Add appropriate modifications to the Base Downloader to specify any omitted passages that are present in the new translation.
-  - Update the relevant test case in `system_tests_bible_translations.py` to check for correct handling of omitted passages.
+- When passage numbers are shown, the Base Downloader aligns omitted and ranged verses from the superscript numbers. Extend `__translations_with_omitted_passages` only for the case where numbers are hidden and the site skips a verse entirely.
 
 ## Adding a new extractor or downloader
 - Add a new file interface under `meaningless\utilities` with the following two standalone methods:

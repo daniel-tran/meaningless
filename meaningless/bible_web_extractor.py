@@ -1,6 +1,7 @@
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from urllib.parse import urlencode
 import re
+import unicodedata
 from meaningless.utilities import common
 from meaningless.utilities.exceptions import InvalidSearchError, UnsupportedTranslationError
 
@@ -16,7 +17,8 @@ class WebExtractor:
 
     def __init__(self, translation='NIV', show_passage_numbers=True, output_as_list=False,
                  strip_excess_whitespace_from_list=False, use_ascii_punctuation=False, add_minimal_copyright=False,
-                 capitalise_small_caps=False):
+                 capitalise_small_caps=False, show_inline_notes=False, show_commentary_asides=False,
+                 show_inline_headings=False, show_italics=False):
         """
         :param translation: Translation code for the particular passage. For example, 'NIV', 'ESV', 'NLT'
         :type translation: str
@@ -40,6 +42,22 @@ class WebExtractor:
         :param capitalise_small_caps: If True, preserves capitalisation of words through specific styling.
                                       Defaults to False.
         :type capitalise_small_caps: bool
+        :param show_inline_notes: If True, keeps the bracketed expansion notes of editions such as the Expanded Bible.
+                                  Defaults to False.
+        :type show_inline_notes: bool
+        :param show_commentary_asides: If True, keeps the commentary blocks editions such as The Voice place around
+                                       the scripted verse. Short asides that are part of the script are always kept.
+                                       Defaults to False.
+        :type show_commentary_asides: bool
+        :param show_inline_headings: If True, keeps section headings embedded in a verse, such as those in the NABRE.
+                                     Headings in their own h1–h4 elements are still omitted.
+                                     Defaults to False.
+        :type show_inline_headings: bool
+        :param show_italics: If True, Latin letters that the translation prints in italics are converted to Unicode
+                             italic letters. This is how editions such as the NKJV mark words added for clarity.
+                             Digits and punctuation have no italic form, so they stay upright inside the italic span.
+                             Defaults to False.
+        :type show_italics: bool
         """
         self.translation = translation
         self.show_passage_numbers = show_passage_numbers
@@ -48,6 +66,10 @@ class WebExtractor:
         self.use_ascii_punctuation = use_ascii_punctuation
         self.add_minimal_copyright = add_minimal_copyright
         self.capitalise_small_caps = capitalise_small_caps
+        self.show_inline_notes = show_inline_notes
+        self.show_commentary_asides = show_commentary_asides
+        self.show_inline_headings = show_inline_headings
+        self.show_italics = show_italics
 
     def get_passage(self, book, chapter, passage):
         """
@@ -159,18 +181,22 @@ class WebExtractor:
         capped_chapter_to = common.get_capped_integer(chapter_to,
                                                       max_value=common.get_chapter_count(book, self.translation))
         capped_passage_to = common.get_capped_integer(passage_to, max_value=common.get_end_of_chapter())
+        # Use the book name Bible Gateway publishes for this translation. Title-cased Greek is rejected
+        # by the site, and Hebrew searches need the Hebrew title, so this is not the caller's spelling.
+        gateway_book = common.get_gateway_book_name(book, self.translation)
         # Defer to a direct search invocation when sourcing passages from the same chapter
         if capped_chapter_from == capped_chapter_to:
-            return self.search(f'{book} {capped_chapter_from}:{capped_passage_from} - {capped_passage_to}')
+            return self.search(f'{gateway_book} {capped_chapter_from}:{capped_passage_from} - {capped_passage_to}')
 
         # Get the partial section of the first chapter being requested, omitting some initial passages
-        initial_chapter = self.get_passages(book, capped_chapter_from, capped_passage_from, common.get_end_of_chapter())
+        initial_chapter = self.get_passages(gateway_book, capped_chapter_from, capped_passage_from,
+                                            common.get_end_of_chapter())
         # Get the partial section of the last chapter being requested, omitting some trailing passages
-        final_chapter = self.get_passages(book, capped_chapter_to, 1, capped_passage_to)
+        final_chapter = self.get_passages(gateway_book, capped_chapter_to, 1, capped_passage_to)
         # Get all the chapters in between the initial and final chapters (exclusive since they have been pre-fetched).
         # Sandwich those chapters between the first and last pre-fetched chapters to combine all the passage data.
         chapters = [initial_chapter] + \
-                   [self.get_chapter(book, chapter)
+                   [self.get_chapter(gateway_book, chapter)
                     for chapter in range(capped_chapter_from + 1, capped_chapter_to)] + [final_chapter]
         if self.output_as_list:
             # Flattens the data structure from a list of lists to a normal list
@@ -207,6 +233,8 @@ class WebExtractor:
         if common.is_unsupported_translation(translation):
             raise UnsupportedTranslationError(translation)
 
+        # Compose Hebrew points and Greek accents into a stable form before they are placed in a URL.
+        passage_name = unicodedata.normalize('NFC', passage_name)
         # Use the printer-friendly view since there are fewer page elements to load and process
         source_site_params = urlencode({'version': self.translation, 'search': passage_name, 'interface': 'print'})
         source_site = f'https://www.biblegateway.com/passage/?{source_site_params}'
@@ -250,18 +278,40 @@ class WebExtractor:
         #    - Ignore explicit translation notes in translations such as ESV
         # crossref
         #    - Ignore in-line references in translations such as WEB
+        # div with 'long-aside' class, unless show_commentary_asides is set
+        #    - Ignore the commentary blocks The Voice places around the scripted verse
+        # span with 'inline-note' class, unless show_inline_notes is set
+        #    - Ignore the bracketed expansion notes of the Expanded Bible, keeping the base wording
+        # b with 'inline-h3' class, unless show_inline_headings is set
+        #    - Ignore section headings embedded in a verse, such as those in the NABRE
+        # Record this before the notes are removed so a following space can be pulled back off punctuation.
+        has_inline_notes = not self.show_inline_notes and bool(soup.find_all('span', {'class': 'inline-note'}))
+        superscript_classes = '^crossreference$|^footnote$'
+        if not self.show_inline_notes:
+            superscript_classes += '|^inline-note$'
+        division_classes = '^footnotes$|^dropdowns$|^crossrefs$|^passage-other-trans$'
+        if not self.show_commentary_asides:
+            division_classes += '|^long-aside$'
         removable_tags = soup.find_all(re.compile('^h1$|^h2$|^h3$|^h4$')) \
-            + soup.find_all('a', {'class': re.compile('^full-chap-link$|^bibleref$')}) \
-            + soup.find_all('sup', {'class': re.compile('^crossreference$|^footnote$')}) \
-            + soup.find_all('div', {
-                            'class': re.compile('^footnotes$|^dropdowns$|^crossrefs$|^passage-other-trans$')}) \
+            + soup.find_all('a', {'class': re.compile('^full-chap-link$')}) \
+            + soup.find_all('sup', {'class': re.compile(superscript_classes)}) \
+            + soup.find_all('div', {'class': re.compile(division_classes)}) \
             + soup.find_all('p', {'class': re.compile('^translation-note$')}) \
             + soup.find_all('crossref')
+        if not self.show_inline_notes:
+            removable_tags += soup.find_all('span', {'class': 'inline-note'})
+        if not self.show_inline_headings:
+            removable_tags += soup.find_all('b', {'class': 'inline-h3'})
         # Normally, paragraphs with the 'first-line-none' class would contain valid passage contents.
         # In the GNV translation, this class name is specifically used for the blurb of notable chapter details.
         if translation == 'GNV':
             removable_tags += soup.find_all('p', {'class': re.compile('^first-line-none$')})
         [tag.decompose() for tag in removable_tags]
+        # Keep the visible text of in-verse scripture links. The Orthodox Jewish Bible prints its
+        # citations as part of the sentence, using the same anchor class other editions use for a
+        # cross-reference that has already been removed with the cross-reference markup above.
+        for link in soup.find_all('a', {'class': 'bibleref'}):
+            link.replace_with(link.get_text())
 
         # Compile a list of ways Psalm interludes can be found. These are to be preserved, as it would be the
         # translation team's decision to omit these from the passage, as opposed to a code-level design decision.
@@ -280,6 +330,17 @@ class WebExtractor:
         [interlude.replace_with(f' {interlude.text}') for interlude in interludes]
         # <br> tags will naturally be ignored when getting text
         [br.replace_with('\n') for br in soup.find_all('br')]
+        # The Mounce reverse interlinear pairs an English surface word with a transliterated lemma.
+        # Keep both, in that order, so the Greek word study is not concatenated onto the English word.
+        for group in soup.find_all('span', {'class': 'gh-group'}):
+            surface = group.find('span', {'class': 'surface'})
+            lemma = group.find('span', {'class': 'lemma'})
+            surface_text = surface.get_text() if surface else ''
+            lemma_text = lemma.get_text().strip() if lemma else ''
+            if lemma_text:
+                group.replace_with(f'{surface_text} ({lemma_text})')
+            else:
+                group.replace_with(surface_text)
         # The versenum tag appears in only a few translations such as NIVUK, and is difficult to handle because
         # its child tags are usually decomposed before this point, but space padding seems to take its place.
         # Interestingly, the tag itself has attributes that indicate what the actual passage number is, so this is
@@ -299,6 +360,19 @@ class WebExtractor:
         # Note: Python "double colon" syntax for lists is used to retrieve items at every N interval including 0.
         # TODO: If a verse with >2 columns is found, this WILL need to be updated to be more dynamic
         [td.replace_with(f'{td.text} ') for td in soup.find_all('td')[::2]]
+        # Italics mark words added for clarity in editions such as the NKJV, and also transliterated words.
+        # Letters are converted after verse numbers, so a verse number wrapped in the same italic tag stays a
+        # superscript instead of being rewritten. Selah is handled above and is not italicised.
+        if self.show_italics:
+            for text_node in soup.find_all(string=True):
+                if not isinstance(text_node, NavigableString):
+                    continue
+                ancestor = text_node.parent
+                while ancestor is not None and getattr(ancestor, 'name', None) not in ('i', 'em'):
+                    ancestor = getattr(ancestor, 'parent', None)
+                if ancestor is None or 'selah' in (ancestor.get('class') or []):
+                    continue
+                text_node.replace_with(common.italicise_latin_letters(str(text_node)))
         # If applicable, retain CSS class-based capitalisation
         if self.capitalise_small_caps:
             [small_caps.replace_with(small_caps.text.upper()) for small_caps in soup.find_all('span',
@@ -320,6 +394,13 @@ class WebExtractor:
         # To account for spaces between tags that end up blending into the passage contents, this regex replacement is
         # specifically used to remove that additional spacing, since it is part of the actual page layout.
         all_text = re.sub('([^ ]) {2,3}([^ ])', r'\1 \2', raw_passage_text)
+        # Hebrew vowel points and Greek accents are stored in canonical order so repeated reads compare equal.
+        # This does not reorder logical Hebrew into visual right-to-left order; callers that render text should
+        # use a bidirectional-aware display.
+        all_text = unicodedata.normalize('NFC', all_text)
+        # Removing an Expanded Bible note leaves the space that separated it from the following punctuation.
+        if has_inline_notes:
+            all_text = re.sub(r' ([!?,.;:])', r'\1', all_text)
 
         # CSB has some passages with the square bracket preceding the superscript number, but not in the same element.
         # This switches them to avoid the passage separator from over-cutting the passage text when splitting it

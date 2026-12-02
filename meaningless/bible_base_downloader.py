@@ -97,7 +97,8 @@ class BaseDownloader:
     def __init__(self, file_writing_function, translation='NIV', show_passage_numbers=True,
                  default_directory=os.getcwd(), strip_excess_whitespace=False, enable_multiprocessing=True,
                  use_ascii_punctuation=False, file_extension='', write_key_as_string=False, capitalise_small_caps=False,
-                 get_raw_output=False):
+                 get_raw_output=False, show_inline_notes=False, show_commentary_asides=False,
+                 show_inline_headings=False, show_italics=False):
         """
         :param file_writing_function: Function definition used to specify how to write to a given file.
                                       The function should only take 2 arguments, which are the file path to write to
@@ -131,6 +132,20 @@ class BaseDownloader:
         :param get_raw_output: When True, returns downloaded results as a dictionary instead of writing them to a file.
                                Defaults to False.
         :type get_raw_output: bool
+        :param show_inline_notes: If True, keeps the bracketed expansion notes of editions such as the Expanded Bible.
+                                  Defaults to False.
+        :type show_inline_notes: bool
+        :param show_commentary_asides: If True, keeps the commentary blocks editions such as The Voice place around
+                                       the scripted verse. Short asides that are part of the script are always kept.
+                                       Defaults to False.
+        :type show_commentary_asides: bool
+        :param show_inline_headings: If True, keeps section headings embedded in a verse, such as those in the NABRE.
+                                     Headings in their own h1–h4 elements are still omitted.
+                                     Defaults to False.
+        :type show_inline_headings: bool
+        :param show_italics: If True, Latin letters that the translation prints in italics are converted to Unicode
+                             italic letters. Digits and punctuation stay upright. Defaults to False.
+        :type show_italics: bool
         """
         self.translation = translation
         self.show_passage_numbers = show_passage_numbers
@@ -143,6 +158,10 @@ class BaseDownloader:
         self.write_key_as_string = write_key_as_string
         self.capitalise_small_caps = capitalise_small_caps
         self.get_raw_output = get_raw_output
+        self.show_inline_notes = show_inline_notes
+        self.show_commentary_asides = show_commentary_asides
+        self.show_inline_headings = show_inline_headings
+        self.show_italics = show_italics
 
     def download_passage(self, book, chapter, passage, file_path=''):
         """
@@ -301,7 +320,11 @@ class BaseDownloader:
         online_bible = WebExtractor(translation=translation, show_passage_numbers=self.show_passage_numbers,
                                     output_as_list=True, strip_excess_whitespace_from_list=self.strip_excess_whitespace,
                                     use_ascii_punctuation=self.use_ascii_punctuation,
-                                    capitalise_small_caps=self.capitalise_small_caps)
+                                    capitalise_small_caps=self.capitalise_small_caps,
+                                    show_inline_notes=self.show_inline_notes,
+                                    show_commentary_asides=self.show_commentary_asides,
+                                    show_inline_headings=self.show_inline_headings,
+                                    show_italics=self.show_italics)
 
         # Set up the base document with the root-level keys
         # Upon downloading a file, the top-level keys might be ordered differently to when they were inserted.
@@ -403,10 +426,23 @@ class BaseDownloader:
         """
         online_bible.output_as_list = True
         passage_list = online_bible.get_passages(book, chapter, passage_from, passage_to)
-        # passage_num is the numerical representation of the Unicode passage number at the start of each passage
+        # When verse numbers are visible, key each passage by the superscript it actually carries and fill any
+        # gap with an empty string. That keeps omitted verses aligned for every translation, including ones that
+        # are not listed below. The list is still required when numbers have been stripped, because there is then
+        # nothing on the passage to show which verse was skipped.
+        if self.show_passage_numbers:
+            passages = {}
+            for number, passage in common.organise_numbered_passages(passage_list, passage_from).items():
+                # First passage of the chapter may not always have a verse number.
+                # Unclear if this is a formatting issue on the Bible Gateway site, but it is added for consistency.
+                # This is not done on the web extractor due to the difficulty of selecting the first passage in an
+                # arbitrary range.
+                if number == 1 and not passage.startswith('¹ '):
+                    passage = f'¹ {passage}'
+                passages[self.__key_cast(number)] = passage
+            return passages
+
         passage_num = passage_from
-        # self.translation is not used, since getting this far means that the translation used in the
-        # earlier call to get_passages is guaranteed to be valid.
         is_translation_with_omitted_passages = online_bible.translation in \
             self.__translations_with_omitted_passages.keys()
         passages = {}
@@ -425,13 +461,6 @@ class BaseDownloader:
                     # passage and once for the passage after the omitted passage (whose contents is accessible in
                     # this particular iteration)
                     passage_num += 1
-
-            # First passage of the chapter may not always have a verse number.
-            # Unclear if this is a formatting issue on the Bible Gateway site, but it is added for consistency.
-            # This is not done on the web extractor due to the difficulty of selecting the first passage in an
-            # arbitrary range.
-            if passage_num == 1 and self.show_passage_numbers and not passage.startswith('¹ '):
-                passage = f'¹ {passage}'
 
             passages[self.__key_cast(passage_num)] = passage
             passage_num += 1

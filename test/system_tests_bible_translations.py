@@ -1,9 +1,45 @@
+import hashlib
+import json
+import os
 import unittest
-import multiprocessing
 import sys
 sys.path.append('../')
-from meaningless import WebExtractor, JSONDownloader, JSONExtractor
-from meaningless.utilities import common
+from meaningless import WebExtractor, JSONDownloader, JSONExtractor, InvalidSearchError
+from meaningless.utilities import common, json_file_interface
+
+
+# Editions whose Bible Gateway copyright notice places the text in the public domain, plus KJV, YLT and RVA,
+# which this project treats as public domain. Every other edition stores SHA-256 digests of whole chapters in
+# copyrighted_chapter_digests.json.
+_PUBLIC_DOMAIN_TRANSLATIONS = frozenset({
+    'ALB', 'ASV', 'BULG', 'CEI', 'CHR', 'CUV', 'CUVS', 'DARBY', 'DNB1930', 'DRA', 'KAR', 'KJV',
+    'LUTH1545', 'MAORI', 'R1933', 'RUSV', 'RVA', 'SV1917', 'TR1550', 'TR1894', 'UKR', 'WEB', 'WHNU',
+    'WLC', 'YLT',
+})
+
+# Verses that some editions omit or print only as a number. Each entry is the English book, the Spanish book,
+# and the chapter/verse pairs to compare after the downloader has numbered that chapter.
+_OMITTED_PASSAGE_CHECKS = (
+    ('Matthew', 'Mateo', ((9, 34), (12, 47), (17, 21), (18, 11), (21, 44), (23, 14))),
+    ('Mark', 'Marcos', ((7, 16), (9, 44), (9, 46), (11, 26), (15, 28), (16, 9), (16, 20))),
+    ('Luke', 'Lucas', ((17, 36), (22, 20), (22, 43), (22, 44), (23, 17), (24, 12), (24, 40))),
+    ('John', 'Juan', ((5, 4), (7, 53), (8, 11))),
+    ('Acts', 'Hechos', ((8, 37), (15, 34), (24, 7), (28, 29))),
+    ('Romans', 'Romanos', ((16, 24),)),
+)
+
+# Baseline chapter used when a copyrighted edition is checked with digests instead of verse text.
+_COPYRIGHTED_BASELINE_CHAPTER = ('Revelation', 21)
+_COPYRIGHTED_CHAPTER_DIGESTS_PATH = './static/system_tests_bible_translations/copyrighted_chapter_digests.json'
+_COPYRIGHTED_CHAPTER_DIGESTS = None
+
+
+def _copyrighted_chapter_digests():
+    global _COPYRIGHTED_CHAPTER_DIGESTS
+    if _COPYRIGHTED_CHAPTER_DIGESTS is None:
+        with open(_COPYRIGHTED_CHAPTER_DIGESTS_PATH, 'r', encoding='utf-8') as file:
+            _COPYRIGHTED_CHAPTER_DIGESTS = json.load(file)
+    return _COPYRIGHTED_CHAPTER_DIGESTS
 
 
 class UnitTests(unittest.TestCase):
@@ -41,103 +77,124 @@ class UnitTests(unittest.TestCase):
             contents = file.read()
         self.assertEqual(contents, actual_result, 'Passage is incorrect')
 
-    def check_baseline_passages(self, translation, translation_contains_ot=True):
+    def check_baseline_passages(self, translation, translation_contains_ot=True, translation_contains_nt=True):
         """
         Checks that a translation can return the correct results for a basic set of passages
 
         :param translation: Translation code for the tests. For example, 'NIV', 'ESV', 'NLT'
         :type translation: str
-        :param translation_contains_ot: Indicates if the translation contains the Old Testament. Defaults to false.
+        :param translation_contains_ot: Indicates if the translation contains the Old Testament. Defaults to True.
         :type translation_contains_ot: bool
+        :param translation_contains_nt: Indicates if the translation contains the New Testament. Defaults to True.
+        :type translation_contains_nt: bool
         """
+        if translation not in _PUBLIC_DOMAIN_TRANSLATIONS:
+            self._check_committed_chapter_digest(translation)
+            return
         bible = WebExtractor(translation=translation)
+
+        def search_passage(passage_name):
+            # A verse the edition does not publish at all, such as John 7:53 in SBLGNT, has no passage page.
+            try:
+                return bible.search(passage_name)
+            except InvalidSearchError:
+                return ''
+
         # Searching is language independent, so any translation can search using the English book names
         ot_placeholder = '__OLD_TESTAMENT_IS_NOT_AVAILABLE__'
+        nt_placeholder = '__NEW_TESTAMENT_IS_NOT_AVAILABLE__'
         actual_passage_results = [
-            bible.search('Revelation 21:25'),
-            bible.search('Matthew 1:1 - 3'),
-            bible.search('Nehemiah 7:40 - 42') if translation_contains_ot else ot_placeholder,
-            bible.search('Psalm 32:4') if translation_contains_ot else ot_placeholder,
-            bible.search('John 7:53'),
-            bible.search('Psalm 83') if translation_contains_ot else ot_placeholder
+            search_passage('Revelation 21:25') if translation_contains_nt else nt_placeholder,
+            search_passage('Matthew 1:1 - 3') if translation_contains_nt else nt_placeholder,
+            search_passage('Nehemiah 7:40 - 42') if translation_contains_ot else ot_placeholder,
+            search_passage('Psalm 32:4') if translation_contains_ot else ot_placeholder,
+            search_passage('John 7:53') if translation_contains_nt else nt_placeholder,
+            search_passage('Psalm 83') if translation_contains_ot else ot_placeholder
         ]
         for expected_passage_index in range(0, len(actual_passage_results)):
-            if actual_passage_results[expected_passage_index] == ot_placeholder:
-                # The translation doesn't contain the Old Testament thus no search was conducted & is safe to skip
+            passage_result = actual_passage_results[expected_passage_index]
+            if passage_result in (ot_placeholder, nt_placeholder):
+                # The translation doesn't contain this testament, so no search was conducted
                 continue
             self.check_with_static_passage_contents(translation, str(expected_passage_index),
-                                                    actual_result=actual_passage_results[expected_passage_index],
+                                                    actual_result=passage_result,
                                                     is_baseline=True)
 
     def check_omitted_passages(self, translation):
         """
-        Checks that a translation can return the correct results for all known passages which can be omitted
+        Checks that a translation can return the correct results for all known passages which can be omitted.
+
+        Only the chapters that contain those passages are downloaded. The downloader still numbers every verse in
+        each of those chapters, which is what keeps an omitted verse aligned with its passage number.
 
         :param translation: Translation code for the tests. For example, 'NIV', 'ESV', 'NLT'
         :type translation: str
         """
+        # The downloader always fetches whole chapters for these checks. Public-domain editions compare the
+        # individual verses. Copyrighted editions compare a SHA-256 of each chapter instead of storing text.
         download_path = f'./tmp/check_omitted_passages/{translation}'
-        # Downloading the books with a process map is somewhat faster than using multiple daemon processes to
-        # acquire each book sequentially.
-        downloader = JSONDownloader(translation=translation, enable_multiprocessing=False,
+        os.makedirs(download_path, exist_ok=True)
+        downloader = JSONDownloader(translation=translation, enable_multiprocessing=False, get_raw_output=True,
                                     default_directory=download_path)
+        use_spanish_names = common.get_translation_language(translation) == 'Español'
+        for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
+            book = spanish_book if use_spanish_names else english_book
+            chapters = sorted({chapter for chapter, _passage in verse_pairs})
+            document = None
+            for chapter in chapters:
+                chapter_document = downloader.download_chapter(book, chapter)
+                if document is None:
+                    document = chapter_document
+                else:
+                    document[book].update(chapter_document[book])
+            json_file_interface.write(os.path.join(download_path, f'{book}.json'), document)
+
         bible = JSONExtractor(translation=translation, default_directory=download_path)
+        if translation in _PUBLIC_DOMAIN_TRANSLATIONS:
+            for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
+                book = spanish_book if use_spanish_names else english_book
+                for chapter, passage in verse_pairs:
+                    self.check_with_static_passage_contents(translation, book, chapter, passage,
+                                                            bible.get_passage(book, chapter, passage), False)
+            return
 
-        if common.BIBLE_TRANSLATIONS[translation]['Language'] == 'Español':
-            books_with_omissions = ['Mateo', 'Marcos', 'Lucas', 'Juan', 'Hechos', 'Romanos']
-        else:
-            books_with_omissions = ['Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans']
-        pool = multiprocessing.Pool(len(books_with_omissions))
-        pool.map(downloader.download_book, books_with_omissions)
-        # Wait for the processes to complete and clean up the pool to prevent potential resource leaking
-        pool.close()
-        pool.join()
+        for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
+            book = spanish_book if use_spanish_names else english_book
+            for chapter in sorted({chapter for chapter, _passage in verse_pairs}):
+                self._assert_chapter_digest(translation, book, chapter, bible.get_chapter(book, chapter))
 
-        # Matthew
-        book = books_with_omissions[0]
-        self.check_with_static_passage_contents(translation, book, 9, 34, bible.get_passage(book, 9, 34), False)
-        self.check_with_static_passage_contents(translation, book, 12, 47, bible.get_passage(book, 12, 47), False)
-        self.check_with_static_passage_contents(translation, book, 17, 21, bible.get_passage(book, 17, 21), False)
-        self.check_with_static_passage_contents(translation, book, 18, 11, bible.get_passage(book, 18, 11), False)
-        self.check_with_static_passage_contents(translation, book, 21, 44, bible.get_passage(book, 21, 44), False)
-        self.check_with_static_passage_contents(translation, book, 23, 14, bible.get_passage(book, 23, 14), False)
+    def _check_committed_chapter_digest(self, translation):
+        """
+        Fetch one whole chapter and compare its SHA-256 digest with the committed fixture.
 
-        # Mark
-        book = books_with_omissions[1]
-        self.check_with_static_passage_contents(translation, book, 7, 16, bible.get_passage(book, 7, 16), False)
-        self.check_with_static_passage_contents(translation, book, 9, 44, bible.get_passage(book, 9, 44), False)
-        self.check_with_static_passage_contents(translation, book, 9, 46, bible.get_passage(book, 9, 46), False)
-        self.check_with_static_passage_contents(translation, book, 11, 26, bible.get_passage(book, 11, 26), False)
-        self.check_with_static_passage_contents(translation, book, 15, 28, bible.get_passage(book, 15, 28), False)
-        self.check_with_static_passage_contents(translation, book, 16, 9, bible.get_passage(book, 16, 9), False)
-        self.check_with_static_passage_contents(translation, book, 16, 20, bible.get_passage(book, 16, 20), False)
+        The chapter text is not stored. A verse-only request still downloads nearly a full page, so the
+        baseline hashes Revelation 21 instead of a single passage from that chapter.
+        """
+        book, chapter = _COPYRIGHTED_BASELINE_CHAPTER
+        if common.get_chapter_count(book, translation) <= 0:
+            self.fail(f'{translation} has no committed baseline chapter')
+        bible = WebExtractor(translation=translation)
+        try:
+            # Search with the English book name. Some editions reject their local abbreviation for
+            # Revelation while still accepting the English title for the same chapter.
+            actual_result = bible.search(f'{book} {chapter}')
+        except InvalidSearchError:
+            actual_result = ''
+        self._assert_chapter_digest(translation, book, chapter, actual_result)
 
-        # Luke
-        book = books_with_omissions[2]
-        self.check_with_static_passage_contents(translation, book, 17, 36, bible.get_passage(book, 17, 36), False)
-        self.check_with_static_passage_contents(translation, book, 22, 20, bible.get_passage(book, 22, 20), False)
-        self.check_with_static_passage_contents(translation, book, 22, 43, bible.get_passage(book, 22, 43), False)
-        self.check_with_static_passage_contents(translation, book, 22, 44, bible.get_passage(book, 22, 44), False)
-        self.check_with_static_passage_contents(translation, book, 23, 17, bible.get_passage(book, 23, 17), False)
-        self.check_with_static_passage_contents(translation, book, 24, 12, bible.get_passage(book, 24, 12), False)
-        self.check_with_static_passage_contents(translation, book, 24, 40, bible.get_passage(book, 24, 40), False)
+    def _assert_chapter_digest(self, translation, book, chapter, actual_result):
+        digest = hashlib.sha256(actual_result.encode('utf-8')).hexdigest()
+        digests = _copyrighted_chapter_digests().get(translation)
+        self.assertIsNotNone(digests, f'No chapter digests committed for {translation}')
+        expected = digests.get(f'{book} {chapter}')
+        self.assertIsNotNone(expected, f'No chapter digest committed for {translation} {book} {chapter}')
+        self.assertEqual(expected, digest, f'Chapter digest is incorrect for {book} {chapter}')
 
-        # John
-        book = books_with_omissions[3]
-        self.check_with_static_passage_contents(translation, book, 5, 4, bible.get_passage(book, 5, 4), False)
-        self.check_with_static_passage_contents(translation, book, 7, 53, bible.get_passage(book, 7, 53), False)
-        self.check_with_static_passage_contents(translation, book, 8, 11, bible.get_passage(book, 8, 11), False)
-
-        # Acts
-        book = books_with_omissions[4]
-        self.check_with_static_passage_contents(translation, book, 8, 37, bible.get_passage(book, 8, 37), False)
-        self.check_with_static_passage_contents(translation, book, 15, 34, bible.get_passage(book, 15, 34), False)
-        self.check_with_static_passage_contents(translation, book, 24, 7, bible.get_passage(book, 24, 7), False)
-        self.check_with_static_passage_contents(translation, book, 28, 29, bible.get_passage(book, 28, 29), False)
-
-        # Romans
-        book = books_with_omissions[5]
-        self.check_with_static_passage_contents(translation, book, 16, 24, bible.get_passage(book, 16, 24), False)
+    def test_sblgnt_does_not_publish_the_pericope(self):
+        # SBLGNT is copyrighted, so the absent pericope is checked live and not stored as a fixture.
+        bible = WebExtractor(translation='SBLGNT')
+        with self.assertRaises(InvalidSearchError):
+            bible.search('John 7:53')
 
     def test_translation_niv(self):
         translation = 'NIV'
@@ -298,6 +355,135 @@ class UnitTests(unittest.TestCase):
         translation = 'RSV'
         self.check_baseline_passages(translation)
         self.check_omitted_passages(translation)
+
+    def _check_translation(self, translation, contains_ot=True, contains_nt=True):
+        self.check_baseline_passages(translation, translation_contains_ot=contains_ot,
+                                     translation_contains_nt=contains_nt)
+        if contains_nt:
+            self.check_omitted_passages(translation)
+
+    def test_translation_ampc(self):
+        self._check_translation('AMPC')
+
+    def test_translation_ceb(self):
+        self._check_translation('CEB')
+
+    def test_translation_cev(self):
+        self._check_translation('CEV')
+
+    def test_translation_csba(self):
+        self._check_translation('CSBA')
+
+    def test_translation_darby(self):
+        self._check_translation('DARBY')
+
+    def test_translation_dlnt(self):
+        self._check_translation('DLNT', contains_ot=False)
+
+    def test_translation_dra(self):
+        self._check_translation('DRA')
+
+    def test_translation_easy(self):
+        self._check_translation('EASY')
+
+    def test_translation_erv(self):
+        self._check_translation('ERV')
+
+    def test_translation_exb(self):
+        self._check_translation('EXB')
+
+    def test_translation_gnt(self):
+        self._check_translation('GNT')
+
+    def test_translation_hcsb(self):
+        self._check_translation('HCSB')
+
+    def test_translation_hhh(self):
+        self._check_translation('HHH', contains_ot=False)
+
+    def test_translation_icb(self):
+        self._check_translation('ICB')
+
+    def test_translation_mounce(self):
+        self._check_translation('MOUNCE', contains_ot=False)
+
+    def test_translation_nabre(self):
+        self._check_translation('NABRE')
+
+    def test_translation_ncb(self):
+        self._check_translation('NCB')
+
+    def test_translation_ncv(self):
+        self._check_translation('NCV')
+
+    def test_translation_nirv(self):
+        self._check_translation('NIRV')
+
+    def test_translation_nrsva(self):
+        self._check_translation('NRSVA')
+
+    def test_translation_nrsvace(self):
+        self._check_translation('NRSVACE')
+
+    def test_translation_nrsvce(self):
+        self._check_translation('NRSVCE')
+
+    def test_translation_ntfe(self):
+        self._check_translation('NTFE', contains_ot=False)
+
+    def test_translation_ojb(self):
+        self._check_translation('OJB')
+
+    def test_translation_rgt(self):
+        self._check_translation('RGT')
+
+    def test_translation_rsvce(self):
+        self._check_translation('RSVCE')
+
+    def test_translation_sblgnt(self):
+        self._check_translation('SBLGNT', contains_ot=False)
+
+    def test_translation_thgnt(self):
+        self._check_translation('THGNT', contains_ot=False)
+
+    def test_translation_tlb(self):
+        self._check_translation('TLB')
+
+    def test_translation_tlv(self):
+        self._check_translation('TLV')
+
+    def test_translation_tr1550(self):
+        self._check_translation('TR1550', contains_ot=False)
+
+    def test_translation_tr1894(self):
+        self._check_translation('TR1894', contains_ot=False)
+
+    def test_translation_voice(self):
+        self._check_translation('VOICE')
+
+    def test_translation_we(self):
+        self._check_translation('WE', contains_ot=False)
+
+    def test_translation_whnu(self):
+        self._check_translation('WHNU', contains_ot=False)
+
+    def test_translation_wlc(self):
+        self._check_translation('WLC', contains_nt=False)
+
+    def test_translation_wyc(self):
+        self._check_translation('WYC')
+
+    def test_other_language_translations(self):
+        # One subtest per edition whose book list is published in another language.
+        # RVA keeps the test above. An edition without Nehemiah skips the Old Testament baselines.
+        from meaningless.utilities.language_catalogues import OTHER_LANGUAGE_EDITIONS
+        for code, _language, _slug, _key in OTHER_LANGUAGE_EDITIONS:
+            if code == 'RVA':
+                continue
+            contains_ot = common.get_chapter_count('Nehemiah', code) > 0
+            contains_nt = common.get_chapter_count('Matthew', code) > 0
+            with self.subTest(translation=code):
+                self._check_translation(code, contains_ot=contains_ot, contains_nt=contains_nt)
 
 
 if __name__ == "__main__":

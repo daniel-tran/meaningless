@@ -1,5 +1,18 @@
 # Change Log
 
+## 1.5.0
+- Added translation support for the remaining English Bible Gateway editions whose verses map onto one numbered passage, including deuterocanonical books where that edition publishes them: AMPC, CEB, CEV, CSBA, DARBY, DLNT, DRA, EASY, ERV, EXB, GNT, HCSB, ICB, MOUNCE, NABRE, NCB, NCV, NIRV, NRSVA, NRSVACE, NRSVCE, NTFE, OJB, RGT, RSVCE, TLB, TLV, VOICE, WE, WYC
+- Added Hebrew support for WLC (Old Testament, with the Hebrew chapter division of Joel and Malachi) and HHH (New Testament), using Bible Gateway's Hebrew book names and accepting English book names as well
+- Added Greek New Testament support for SBLGNT, THGNT, TR1550, TR1894 and WHNU, keeping each edition's published book titles
+- Passage text is normalised to Unicode NFC. Hebrew is kept in logical order, with vowel points, cantillation and qere/ketiv marks
+- Book lookup ignores case and Unicode composition, and downloads align omitted or ranged verses from the superscript numbers on the page
+- Omitted Expanded Bible expansion notes, The Voice commentary asides, and inline section headings such as those in the NABRE, unless `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` is set
+- Added `show_italics` to keep italic words, such as NKJV words supplied for clarity, as Unicode italic letters. Digits and punctuation stay upright
+- The Mounce reverse interlinear keeps each English word together with its transliterated lemma
+- Added the remaining Bible Gateway editions that publish passage text in languages other than English, Hebrew and Greek. Each edition uses the book names and chapter counts from its own book list and also accepts English book names. Deuterocanonical books are included when that edition lists them
+- MSG, PHILLIPS, CJB and NMB remain unsupported, as do editions that publish no passage text
+- System tests for omitted passages download only the chapters that contain the checked verses, and a missing testament is skipped. The newly supported editions are included in that system test. Public-domain editions keep those fixtures. A copyrighted edition stores SHA-256 digests of whole chapters in one shared JSON file.
+
 ## 1.4.0
 - Added `get_raw_output` flag to Base Downloader to obtain passage output as a data structure instead of writing to a local file
 - Added `capitalise_small_caps` flag to Base Downloader and Web Extractor to retain CSS capitalised words
