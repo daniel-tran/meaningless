@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import unittest
 import sys
@@ -5,6 +7,15 @@ sys.path.append('../')
 from meaningless import WebExtractor, JSONDownloader, JSONExtractor, InvalidSearchError
 from meaningless.utilities import common, json_file_interface
 
+
+# Editions whose Bible Gateway copyright notice places the text in the public domain, plus KJV, YLT and RVA,
+# which this project treats as public domain. Every other edition stores SHA-256 digests of whole chapters in
+# copyrighted_chapter_digests.json.
+_PUBLIC_DOMAIN_TRANSLATIONS = frozenset({
+    'ALB', 'ASV', 'BULG', 'CEI', 'CHR', 'CUV', 'CUVS', 'DARBY', 'DNB1930', 'DRA', 'KAR', 'KJV',
+    'LUTH1545', 'MAORI', 'R1933', 'RUSV', 'RVA', 'SV1917', 'TR1550', 'TR1894', 'UKR', 'WEB', 'WHNU',
+    'WLC', 'YLT',
+})
 
 # Verses that some editions omit or print only as a number. Each entry is the English book, the Spanish book,
 # and the chapter/verse pairs to compare after the downloader has numbered that chapter.
@@ -16,6 +27,19 @@ _OMITTED_PASSAGE_CHECKS = (
     ('Acts', 'Hechos', ((8, 37), (15, 34), (24, 7), (28, 29))),
     ('Romans', 'Romanos', ((16, 24),)),
 )
+
+# Baseline chapter used when a copyrighted edition is checked with digests instead of verse text.
+_COPYRIGHTED_BASELINE_CHAPTER = ('Revelation', 21)
+_COPYRIGHTED_CHAPTER_DIGESTS_PATH = './static/system_tests_bible_translations/copyrighted_chapter_digests.json'
+_COPYRIGHTED_CHAPTER_DIGESTS = None
+
+
+def _copyrighted_chapter_digests():
+    global _COPYRIGHTED_CHAPTER_DIGESTS
+    if _COPYRIGHTED_CHAPTER_DIGESTS is None:
+        with open(_COPYRIGHTED_CHAPTER_DIGESTS_PATH, 'r', encoding='utf-8') as file:
+            _COPYRIGHTED_CHAPTER_DIGESTS = json.load(file)
+    return _COPYRIGHTED_CHAPTER_DIGESTS
 
 
 class UnitTests(unittest.TestCase):
@@ -64,6 +88,9 @@ class UnitTests(unittest.TestCase):
         :param translation_contains_nt: Indicates if the translation contains the New Testament. Defaults to True.
         :type translation_contains_nt: bool
         """
+        if translation not in _PUBLIC_DOMAIN_TRANSLATIONS:
+            self._check_committed_chapter_digest(translation)
+            return
         bible = WebExtractor(translation=translation)
 
         def search_passage(passage_name):
@@ -103,6 +130,8 @@ class UnitTests(unittest.TestCase):
         :param translation: Translation code for the tests. For example, 'NIV', 'ESV', 'NLT'
         :type translation: str
         """
+        # The downloader always fetches whole chapters for these checks. Public-domain editions compare the
+        # individual verses. Copyrighted editions compare a SHA-256 of each chapter instead of storing text.
         download_path = f'./tmp/check_omitted_passages/{translation}'
         os.makedirs(download_path, exist_ok=True)
         downloader = JSONDownloader(translation=translation, enable_multiprocessing=False, get_raw_output=True,
@@ -121,11 +150,51 @@ class UnitTests(unittest.TestCase):
             json_file_interface.write(os.path.join(download_path, f'{book}.json'), document)
 
         bible = JSONExtractor(translation=translation, default_directory=download_path)
+        if translation in _PUBLIC_DOMAIN_TRANSLATIONS:
+            for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
+                book = spanish_book if use_spanish_names else english_book
+                for chapter, passage in verse_pairs:
+                    self.check_with_static_passage_contents(translation, book, chapter, passage,
+                                                            bible.get_passage(book, chapter, passage), False)
+            return
+
         for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
             book = spanish_book if use_spanish_names else english_book
-            for chapter, passage in verse_pairs:
-                self.check_with_static_passage_contents(translation, book, chapter, passage,
-                                                        bible.get_passage(book, chapter, passage), False)
+            for chapter in sorted({chapter for chapter, _passage in verse_pairs}):
+                self._assert_chapter_digest(translation, book, chapter, bible.get_chapter(book, chapter))
+
+    def _check_committed_chapter_digest(self, translation):
+        """
+        Fetch one whole chapter and compare its SHA-256 digest with the committed fixture.
+
+        The chapter text is not stored. A verse-only request still downloads nearly a full page, so the
+        baseline hashes Revelation 21 instead of a single passage from that chapter.
+        """
+        book, chapter = _COPYRIGHTED_BASELINE_CHAPTER
+        if common.get_chapter_count(book, translation) <= 0:
+            self.fail(f'{translation} has no committed baseline chapter')
+        bible = WebExtractor(translation=translation)
+        try:
+            # Search with the English book name. Some editions reject their local abbreviation for
+            # Revelation while still accepting the English title for the same chapter.
+            actual_result = bible.search(f'{book} {chapter}')
+        except InvalidSearchError:
+            actual_result = ''
+        self._assert_chapter_digest(translation, book, chapter, actual_result)
+
+    def _assert_chapter_digest(self, translation, book, chapter, actual_result):
+        digest = hashlib.sha256(actual_result.encode('utf-8')).hexdigest()
+        digests = _copyrighted_chapter_digests().get(translation)
+        self.assertIsNotNone(digests, f'No chapter digests committed for {translation}')
+        expected = digests.get(f'{book} {chapter}')
+        self.assertIsNotNone(expected, f'No chapter digest committed for {translation} {book} {chapter}')
+        self.assertEqual(expected, digest, f'Chapter digest is incorrect for {book} {chapter}')
+
+    def test_sblgnt_does_not_publish_the_pericope(self):
+        # SBLGNT is copyrighted, so the absent pericope is checked live and not stored as a fixture.
+        bible = WebExtractor(translation='SBLGNT')
+        with self.assertRaises(InvalidSearchError):
+            bible.search('John 7:53')
 
     def test_translation_niv(self):
         translation = 'NIV'

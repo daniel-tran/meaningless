@@ -11,7 +11,7 @@
 - The Mounce reverse interlinear keeps each English word together with its transliterated lemma
 - Added the remaining Bible Gateway editions that publish passage text in languages other than English, Hebrew and Greek. Each edition uses the book names and chapter counts from its own book list and also accepts English book names. Deuterocanonical books are included when that edition lists them
 - MSG, PHILLIPS, CJB and NMB remain unsupported, as do editions that publish no passage text
-- System tests for omitted passages download only the chapters that contain the checked verses, and a missing testament is skipped. The newly supported editions are included in that system test.
+- System tests for omitted passages download only the chapters that contain the checked verses, and a missing testament is skipped. The newly supported editions are included in that system test. Public-domain editions keep those fixtures. A copyrighted edition stores SHA-256 digests of whole chapters in one shared JSON file.
 
 ## 1.4.0
 - Added `get_raw_output` flag to Base Downloader to obtain passage output as a data structure instead of writing to a local file
