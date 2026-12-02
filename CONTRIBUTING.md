@@ -74,7 +74,8 @@ At minimum, the support for both old and new behaviour should be maintained for 
 ## Supporting a new translations
 - Add the book names and chapter counts to `meaningless\utilities\translation_data.py` when they are not the standard English (or Spanish) list. Use the names Bible Gateway puts in its passage links, including a separate list when an edition spells the books differently. Record chapter-count differences and deuterocanonical books there too.
 - Add a new translation code in `meaningless\utilities\common.py`, usually through `_build_translation`. Set the testament mode for Old-Testament-only or New-Testament-only editions. Add English aliases when the canonical book names are not English.
-- Add a Web Extractor test that fetches one short passage and checks it has no footnote, cross-reference or heading leakage. Prefer a minimal snippet over a whole chapter. The full omitted-passage system test is only needed when a translation drops verses in a way the superscript numbers on the page do not reveal (for example when passage numbers are hidden).
+- Add a test case to `test\system_tests_bible_translations.py` and the matching files under `test\static\system_tests_bible_translations`. The omitted-passage check downloads only the chapters that contain the checked verses. Pass `translation_contains_ot=False` or `translation_contains_nt=False` when the edition does not include that testament.
+- Add a Web Extractor test that fetches one short passage and checks it has no footnote, cross-reference or heading leakage.
 - Make appropriate modifications to the Web Extractor to account for translation-specific components, such as double spaces and in-line translation notes.
   - Add unit tests for the Web Extractor to test these specific changes.
   - Run all the Web Extractor unit tests to ensure stable behaviour with said changes.

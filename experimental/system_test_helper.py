@@ -1,9 +1,10 @@
-import multiprocessing
 import os
 import sys
 sys.path.append('../')
+sys.path.append('../test')
 from meaningless import WebExtractor, YAMLDownloader, yaml_file_interface
-from meaningless.utilities.common import BIBLE_TRANSLATIONS
+from meaningless.utilities import common
+from system_tests_bible_translations import _OMITTED_PASSAGE_CHECKS
 
 
 def write_baseline(folder, translation, search, index):
@@ -65,72 +66,55 @@ if __name__ == "__main__":
     continue_message = 'Strike the Enter or Return key to continue.'
     input(f'Stage 1: Test data for baseline passages. {continue_message}')
     if 1 in stages:
-        # If a translation omits the Old Testament, its first book will not match a translation that contains the OT
-        translation_contains_ot = list(BIBLE_TRANSLATIONS[download_translation]['Books'].keys())[0] == \
-                                  list(BIBLE_TRANSLATIONS['NIV']['Books'].keys())[0]
-        write_baseline(output_folder, download_translation, 'Revelation 21:25', 0)
-        write_baseline(output_folder, download_translation, 'Matthew 1:1 - 3', 1)
+        # English names resolve for Hebrew, Greek and the Orthodox Jewish Bible. Spanish keeps its own names.
+        translation_contains_ot = common.get_chapter_count('Genesis', download_translation) > 0 or \
+            common.get_chapter_count('Génesis', download_translation) > 0
+        translation_contains_nt = common.get_chapter_count('Matthew', download_translation) > 0 or \
+            common.get_chapter_count('Mateo', download_translation) > 0
+        if translation_contains_nt:
+            write_baseline(output_folder, download_translation, 'Revelation 21:25', 0)
+            write_baseline(output_folder, download_translation, 'Matthew 1:1 - 3', 1)
         if translation_contains_ot:
             write_baseline(output_folder, download_translation, 'Nehemiah 7:40 - 42', 2)
             write_baseline(output_folder, download_translation, 'Psalm 32:4', 3)
-        write_baseline(output_folder, download_translation, 'John 7:53', 4)
+        if translation_contains_nt:
+            write_baseline(output_folder, download_translation, 'John 7:53', 4)
         if translation_contains_ot:
             write_baseline(output_folder, download_translation, 'Psalm 83', 5)
     input(f'Stage 1 completed. {continue_message}')
 
-    input(f'Stage 2: Intermediate data for download book tests. {continue_message}')
-    books_with_omissions = ['Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans']
+    input(f'Stage 2: Intermediate data for omitted-passage chapters. {continue_message}')
+    use_spanish_names = common.get_translation_language(download_translation) == 'Español'
+    books_with_omissions = []
     if 2 in stages:
-        print('Note: This should only take about 1 - 2 minutes to complete with a decent Internet connection.')
-        downloader = YAMLDownloader(translation=download_translation)
-        downloader.default_directory = f'{output_folder}/{download_translation}/'
-        downloader.enable_multiprocessing = False
-
-        process_pool = multiprocessing.Pool(len(books_with_omissions))
-        process_pool.map(downloader.download_book, books_with_omissions)
+        print('Note: Only the chapters that contain the checked verses are downloaded.')
+        downloader = YAMLDownloader(translation=download_translation, enable_multiprocessing=False, get_raw_output=True)
+        for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
+            book = spanish_book if use_spanish_names else english_book
+            if common.get_chapter_count(book, download_translation) <= 0:
+                continue
+            books_with_omissions.append(book)
+            document = None
+            for chapter in sorted({chapter for chapter, _passage in verse_pairs}):
+                chapter_document = downloader.download_chapter(book, chapter)
+                if document is None:
+                    document = chapter_document
+                else:
+                    document[book].update(chapter_document[book])
+            book_folder = f'{output_folder}/{download_translation}'
+            os.makedirs(book_folder, exist_ok=True)
+            yaml_file_interface.write(f'{book_folder}/{book}.yaml', document)
     input(f'Stage 2 completed. {continue_message}')
 
     input(f'Stage 3: Test data for omitted passages. {continue_message}')
     if 3 in stages:
-        print('----------------- Matthew -----------------')
-        book_to_process = 'Matthew'
-        write_passage(output_folder, download_translation, book_to_process, 9, 34)
-        write_passage(output_folder, download_translation, book_to_process, 12, 47)
-        write_passage(output_folder, download_translation, book_to_process, 17, 21)
-        write_passage(output_folder, download_translation, book_to_process, 18, 11)
-        write_passage(output_folder, download_translation, book_to_process, 21, 44)
-        write_passage(output_folder, download_translation, book_to_process, 23, 14)
-        print('----------------- Mark -----------------')
-        book_to_process = 'Mark'
-        write_passage(output_folder, download_translation, book_to_process, 7, 16)
-        write_passage(output_folder, download_translation, book_to_process, 9, 44)
-        write_passage(output_folder, download_translation, book_to_process, 9, 46)
-        write_passage(output_folder, download_translation, book_to_process, 11, 26)
-        write_passage(output_folder, download_translation, book_to_process, 15, 28)
-        write_passage(output_folder, download_translation, book_to_process, 16, 9)
-        write_passage(output_folder, download_translation, book_to_process, 16, 20)
-        print('----------------- Luke -----------------')
-        book_to_process = 'Luke'
-        write_passage(output_folder, download_translation, book_to_process, 17, 36)
-        write_passage(output_folder, download_translation, book_to_process, 22, 20)
-        write_passage(output_folder, download_translation, book_to_process, 22, 43)
-        write_passage(output_folder, download_translation, book_to_process, 22, 44)
-        write_passage(output_folder, download_translation, book_to_process, 23, 17)
-        write_passage(output_folder, download_translation, book_to_process, 24, 12)
-        write_passage(output_folder, download_translation, book_to_process, 24, 40)
-        print('----------------- John -----------------')
-        book_to_process = 'John'
-        write_passage(output_folder, download_translation, book_to_process, 5, 4)
-        write_passage(output_folder, download_translation, book_to_process, 7, 53)
-        write_passage(output_folder, download_translation, book_to_process, 8, 11)
-        print('----------------- Acts -----------------')
-        book_to_process = 'Acts'
-        write_passage(output_folder, download_translation, book_to_process, 8, 37)
-        write_passage(output_folder, download_translation, book_to_process, 15, 34)
-        write_passage(output_folder, download_translation, book_to_process, 24, 7)
-        write_passage(output_folder, download_translation, book_to_process, 28, 29)
-        print('----------------- Romans -----------------')
-        write_passage(output_folder, download_translation, 'Romans', 16, 24)
+        for english_book, spanish_book, verse_pairs in _OMITTED_PASSAGE_CHECKS:
+            book = spanish_book if use_spanish_names else english_book
+            if book not in books_with_omissions:
+                continue
+            print(f'----------------- {book} -----------------')
+            for chapter, passage in verse_pairs:
+                write_passage(output_folder, download_translation, book, chapter, passage)
     input(f'Stage 3 completed. {continue_message}')
 
     input(f'Stage 4: Clean up intermediate files. {continue_message}')

@@ -9,6 +9,7 @@
 - Omitted Expanded Bible expansion notes, The Voice commentary asides, and inline section headings such as those in the NABRE, unless `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` is set
 - The Mounce reverse interlinear keeps each English word together with its transliterated lemma
 - MSG, PHILLIPS, CJB, NMB, and non-English editions other than Hebrew, Greek and the existing Reina-Valera Antigua translation remain unsupported
+- System tests for omitted passages download only the chapters that contain the checked verses, and a missing testament is skipped. The newly supported editions are included in that system test.
 
 ## 1.4.0
 - Added `get_raw_output` flag to Base Downloader to obtain passage output as a data structure instead of writing to a local file
