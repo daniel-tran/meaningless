@@ -545,6 +545,23 @@ class UnitTests(unittest.TestCase):
         # While unconventional, this still resolves to a valid search URL
         self.assertEqual(text1, text2, 'Passage is incorrect')
 
+    def test_show_italics_marks_words_added_for_clarity(self):
+        # NKJV italics are words supplied for clarity. They stay plain text unless the flag is set.
+        plain = WebExtractor(translation='NKJV').search('Genesis 1:10')
+        marked = WebExtractor(translation='NKJV', show_italics=True).search('Genesis 1:10')
+        self.assertIn('dry land Earth', plain)
+        self.assertIn('it was', plain)
+        self.assertIn('dry 𝑙𝑎𝑛𝑑 Earth', marked)
+        self.assertIn('𝑖𝑡 𝑤𝑎𝑠', marked)
+        self.assertNotIn('land', marked)
+        # Punctuation and a verse number inside an italic span stay upright. Only the letters change.
+        cry = WebExtractor(translation='NIV', show_italics=True).search('Matthew 27:46')
+        self.assertIn('“𝐸𝑙𝑖, 𝐸𝑙𝑖,', cry)
+        self.assertIn('𝑠𝑎𝑏𝑎𝑐ℎ𝑡ℎ𝑎𝑛𝑖?”', cry)
+        pericope = WebExtractor(translation='NIV', show_italics=True).search('John 8:6')
+        self.assertTrue(pericope.startswith('⁶ '), pericope)
+        self.assertIn('𝑇ℎ𝑒𝑦 𝑤𝑒𝑟𝑒 𝑢𝑠𝑖𝑛𝑔 𝑡ℎ𝑖𝑠 𝑞𝑢𝑒𝑠𝑡𝑖𝑜𝑛 𝑎𝑠 𝑎 𝑡𝑟𝑎𝑝,', pericope)
+
     def test_added_translations_extract_cleanly(self):
         # One short passage per newly supported edition. The snippets are only long enough to show that
         # the verse text survived and that notes, headings and footers did not.

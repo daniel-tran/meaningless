@@ -20,10 +20,12 @@ class UnitTests(unittest.TestCase):
                          'Name of writing function is incorrect')
 
     def test_yaml_downloader_editorial_flags(self):
-        bible = YAMLDownloader(show_inline_notes=True, show_commentary_asides=True, show_inline_headings=True)
+        bible = YAMLDownloader(show_inline_notes=True, show_commentary_asides=True, show_inline_headings=True,
+                               show_italics=True)
         self.assertTrue(bible.show_inline_notes, 'Inline notes flag was not stored')
         self.assertTrue(bible.show_commentary_asides, 'Commentary asides flag was not stored')
         self.assertTrue(bible.show_inline_headings, 'Inline headings flag was not stored')
+        self.assertTrue(bible.show_italics, 'Italics flag was not stored')
 
 
 if __name__ == "__main__":

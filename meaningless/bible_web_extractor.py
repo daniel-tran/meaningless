@@ -1,4 +1,4 @@
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from urllib.parse import urlencode
 import re
 import unicodedata
@@ -18,7 +18,7 @@ class WebExtractor:
     def __init__(self, translation='NIV', show_passage_numbers=True, output_as_list=False,
                  strip_excess_whitespace_from_list=False, use_ascii_punctuation=False, add_minimal_copyright=False,
                  capitalise_small_caps=False, show_inline_notes=False, show_commentary_asides=False,
-                 show_inline_headings=False):
+                 show_inline_headings=False, show_italics=False):
         """
         :param translation: Translation code for the particular passage. For example, 'NIV', 'ESV', 'NLT'
         :type translation: str
@@ -53,6 +53,11 @@ class WebExtractor:
                                      Headings in their own h1–h4 elements are still omitted.
                                      Defaults to False.
         :type show_inline_headings: bool
+        :param show_italics: If True, Latin letters that the translation prints in italics are converted to Unicode
+                             italic letters. This is how editions such as the NKJV mark words added for clarity.
+                             Digits and punctuation have no italic form, so they stay upright inside the italic span.
+                             Defaults to False.
+        :type show_italics: bool
         """
         self.translation = translation
         self.show_passage_numbers = show_passage_numbers
@@ -64,6 +69,7 @@ class WebExtractor:
         self.show_inline_notes = show_inline_notes
         self.show_commentary_asides = show_commentary_asides
         self.show_inline_headings = show_inline_headings
+        self.show_italics = show_italics
 
     def get_passage(self, book, chapter, passage):
         """
@@ -354,6 +360,19 @@ class WebExtractor:
         # Note: Python "double colon" syntax for lists is used to retrieve items at every N interval including 0.
         # TODO: If a verse with >2 columns is found, this WILL need to be updated to be more dynamic
         [td.replace_with(f'{td.text} ') for td in soup.find_all('td')[::2]]
+        # Italics mark words added for clarity in editions such as the NKJV, and also transliterated words.
+        # Letters are converted after verse numbers, so a verse number wrapped in the same italic tag stays a
+        # superscript instead of being rewritten. Selah is handled above and is not italicised.
+        if self.show_italics:
+            for text_node in soup.find_all(string=True):
+                if not isinstance(text_node, NavigableString):
+                    continue
+                ancestor = text_node.parent
+                while ancestor is not None and getattr(ancestor, 'name', None) not in ('i', 'em'):
+                    ancestor = getattr(ancestor, 'parent', None)
+                if ancestor is None or 'selah' in (ancestor.get('class') or []):
+                    continue
+                text_node.replace_with(common.italicise_latin_letters(str(text_node)))
         # If applicable, retain CSS class-based capitalisation
         if self.capitalise_small_caps:
             [small_caps.replace_with(small_caps.text.upper()) for small_caps in soup.find_all('span',

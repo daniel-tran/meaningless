@@ -359,6 +359,42 @@ def organise_numbered_passages(passage_list, passage_from=1, max_gap=30):
     return passages
 
 
+def italicise_latin_letters(text):
+    """
+    Convert Latin letters to their Unicode mathematical italic forms.
+
+    Digits, punctuation and other scripts are left unchanged, because they have no italic code point.
+    An italic small h is the Planck-constant character, which is the code point Unicode assigns in place of
+    the missing mathematical italic h.
+
+    :param text: String to process
+    :type text: str
+    :return: String with Latin letters italicised
+    :rtype: str
+
+    >>> italicise_latin_letters('was')
+    '𝑤𝑎𝑠'
+    >>> italicise_latin_letters('“Eli,”')
+    '“𝐸𝑙𝑖,”'
+    >>> italicise_latin_letters('sabachthani')
+    '𝑠𝑎𝑏𝑎𝑐ℎ𝑡ℎ𝑎𝑛𝑖'
+    >>> italicise_latin_letters('⁶ 1')
+    '⁶ 1'
+    """
+    italic_text = []
+    for character in text:
+        if 'A' <= character <= 'Z':
+            italic_text.append(chr(0x1D434 + ord(character) - ord('A')))
+        elif character == 'h':
+            # U+1D455 is unassigned; the italic small h lives at U+210E.
+            italic_text.append('\u210e')
+        elif 'a' <= character <= 'z':
+            italic_text.append(chr(0x1D44E + ord(character) - ord('a')))
+        else:
+            italic_text.append(character)
+    return ''.join(italic_text)
+
+
 def get_page(url, retry_count=3, retry_delay=2):
     """
     A helper function that returns the contents of a web page.

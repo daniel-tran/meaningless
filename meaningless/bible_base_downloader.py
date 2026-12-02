@@ -98,7 +98,7 @@ class BaseDownloader:
                  default_directory=os.getcwd(), strip_excess_whitespace=False, enable_multiprocessing=True,
                  use_ascii_punctuation=False, file_extension='', write_key_as_string=False, capitalise_small_caps=False,
                  get_raw_output=False, show_inline_notes=False, show_commentary_asides=False,
-                 show_inline_headings=False):
+                 show_inline_headings=False, show_italics=False):
         """
         :param file_writing_function: Function definition used to specify how to write to a given file.
                                       The function should only take 2 arguments, which are the file path to write to
@@ -143,6 +143,9 @@ class BaseDownloader:
                                      Headings in their own h1–h4 elements are still omitted.
                                      Defaults to False.
         :type show_inline_headings: bool
+        :param show_italics: If True, Latin letters that the translation prints in italics are converted to Unicode
+                             italic letters. Digits and punctuation stay upright. Defaults to False.
+        :type show_italics: bool
         """
         self.translation = translation
         self.show_passage_numbers = show_passage_numbers
@@ -158,6 +161,7 @@ class BaseDownloader:
         self.show_inline_notes = show_inline_notes
         self.show_commentary_asides = show_commentary_asides
         self.show_inline_headings = show_inline_headings
+        self.show_italics = show_italics
 
     def download_passage(self, book, chapter, passage, file_path=''):
         """
@@ -319,7 +323,8 @@ class BaseDownloader:
                                     capitalise_small_caps=self.capitalise_small_caps,
                                     show_inline_notes=self.show_inline_notes,
                                     show_commentary_asides=self.show_commentary_asides,
-                                    show_inline_headings=self.show_inline_headings)
+                                    show_inline_headings=self.show_inline_headings,
+                                    show_italics=self.show_italics)
 
         # Set up the base document with the root-level keys
         # Upon downloading a file, the top-level keys might be ordered differently to when they were inserted.

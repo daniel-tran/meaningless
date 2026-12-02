@@ -108,6 +108,8 @@ NRSV and NRSVUE still omit the Apocrypha from this list. The experimental NRSVUE
 
 By default, the Expanded Bible's bracketed expansion notes, The Voice's commentary asides, and inline verse headings such as the NABRE's are omitted. Short asides that are part of The Voice's script are kept. Set `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` on the Web Extractor or a downloader to keep the corresponding text. Headings in their own heading elements are still omitted.
 
+Italic words, such as those the NKJV supplies for clarity, are plain text unless `show_italics` is set. That flag turns the Latin letters into Unicode italic letters. Digits and punctuation have no italic form, so they stay upright inside the italic span.
+
 ## Hebrew
 
 - HHH (New Testament; Habrit Hakhadasha/Haderekh). Some book names are the abbreviated forms Bible Gateway publishes.
