@@ -106,7 +106,7 @@ Chapter counts follow that edition. The Westminster Leningrad Codex, the Tree of
 
 NRSV and NRSVUE still omit the Apocrypha from this list. The experimental NRSVUE Apocrypha extractor covers that edition.
 
-The Expanded Bible's bracketed expansion notes are omitted. The Voice's commentary asides are omitted; short asides that are part of the script are kept.
+By default, the Expanded Bible's bracketed expansion notes, The Voice's commentary asides, and inline verse headings such as the NABRE's are omitted. Short asides that are part of The Voice's script are kept. Set `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` on the Web Extractor or a downloader to keep the corresponding text. Headings in their own heading elements are still omitted.
 
 ## Hebrew
 

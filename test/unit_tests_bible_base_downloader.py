@@ -294,6 +294,12 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(downloaded_file['1 John'], dry_run_contents['1 John'],
                          'Incorrect number of passages downloaded')
 
+    def test_base_download_with_inline_notes(self):
+        bible = BaseDownloader(file_writing_function=yaml_file_interface.write, get_raw_output=True,
+                               translation='EXB', show_inline_notes=True, enable_multiprocessing=False)
+        document = bible.download_passage('Ecclesiastes', 1, 2)
+        self.assertIn('or Preacher', document['Ecclesiastes'][1][2], 'Inline note was not kept')
+
 
 if __name__ == "__main__":
     unittest.main()

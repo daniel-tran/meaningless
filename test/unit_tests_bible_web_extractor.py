@@ -624,11 +624,17 @@ class UnitTests(unittest.TestCase):
         self.assertIn('·Useless!', exb)
         self.assertNotIn('Preacher', exb)
         self.assertNotIn('Absurd', exb)
+        exb_with_notes = WebExtractor(translation='EXB', show_inline_notes=True).search('Ecclesiastes 1:2')
+        self.assertIn('or Preacher', exb_with_notes)
+        self.assertIn('Absurd', exb_with_notes)
 
         # The Voice's commentary aside is dropped; the scripted line is kept.
         voice = WebExtractor(translation='VOICE').search('John 1:1')
         self.assertIn('Before time itself was measured, the Voice was speaking.', voice)
         self.assertNotIn('This Gospel begins', voice)
+        voice_with_aside = WebExtractor(translation='VOICE', show_commentary_asides=True).search('John 1:1')
+        self.assertIn('This Gospel begins', voice_with_aside)
+        self.assertIn('Before time itself was measured, the Voice was speaking.', voice_with_aside)
 
         # In-prose citations that the Orthodox Jewish Bible prints as part of the sentence are kept.
         ojb = WebExtractor(translation='OJB').get_passage('Yochanan', 1, 1)
@@ -641,6 +647,9 @@ class UnitTests(unittest.TestCase):
         self.assertIn('when God created the heavens and the earth', nabre)
         self.assertNotIn('Story of Creation', nabre)
         self.assertNotIn('Priestly', nabre)
+        nabre_with_heading = WebExtractor(translation='NABRE', show_inline_headings=True).search('Genesis 1:1')
+        self.assertIn('The Story of Creation.', nabre_with_heading)
+        self.assertNotIn('Priestly', nabre_with_heading)
 
         # Deuterocanonical books are addressable when that edition publishes them.
         tobit = WebExtractor(translation='CEB').search('Tobit 1:1')

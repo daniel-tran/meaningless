@@ -6,7 +6,7 @@
 - Added Greek New Testament support for SBLGNT, THGNT, TR1550, TR1894 and WHNU, keeping each edition's published book titles
 - Passage text is normalised to Unicode NFC. Hebrew is kept in logical order, with vowel points, cantillation and qere/ketiv marks
 - Book lookup ignores case and Unicode composition, and downloads align omitted or ranged verses from the superscript numbers on the page
-- Omitted Expanded Bible expansion notes, The Voice commentary asides, and inline section headings such as those in the NABRE
+- Omitted Expanded Bible expansion notes, The Voice commentary asides, and inline section headings such as those in the NABRE, unless `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` is set
 - The Mounce reverse interlinear keeps each English word together with its transliterated lemma
 - MSG, PHILLIPS, CJB, NMB, and non-English editions other than Hebrew, Greek and the existing Reina-Valera Antigua translation remain unsupported
 

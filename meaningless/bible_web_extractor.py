@@ -17,7 +17,8 @@ class WebExtractor:
 
     def __init__(self, translation='NIV', show_passage_numbers=True, output_as_list=False,
                  strip_excess_whitespace_from_list=False, use_ascii_punctuation=False, add_minimal_copyright=False,
-                 capitalise_small_caps=False):
+                 capitalise_small_caps=False, show_inline_notes=False, show_commentary_asides=False,
+                 show_inline_headings=False):
         """
         :param translation: Translation code for the particular passage. For example, 'NIV', 'ESV', 'NLT'
         :type translation: str
@@ -41,6 +42,17 @@ class WebExtractor:
         :param capitalise_small_caps: If True, preserves capitalisation of words through specific styling.
                                       Defaults to False.
         :type capitalise_small_caps: bool
+        :param show_inline_notes: If True, keeps the bracketed expansion notes of editions such as the Expanded Bible.
+                                  Defaults to False.
+        :type show_inline_notes: bool
+        :param show_commentary_asides: If True, keeps the commentary blocks editions such as The Voice place around
+                                       the scripted verse. Short asides that are part of the script are always kept.
+                                       Defaults to False.
+        :type show_commentary_asides: bool
+        :param show_inline_headings: If True, keeps section headings embedded in a verse, such as those in the NABRE.
+                                     Headings in their own h1–h4 elements are still omitted.
+                                     Defaults to False.
+        :type show_inline_headings: bool
         """
         self.translation = translation
         self.show_passage_numbers = show_passage_numbers
@@ -49,6 +61,9 @@ class WebExtractor:
         self.use_ascii_punctuation = use_ascii_punctuation
         self.add_minimal_copyright = add_minimal_copyright
         self.capitalise_small_caps = capitalise_small_caps
+        self.show_inline_notes = show_inline_notes
+        self.show_commentary_asides = show_commentary_asides
+        self.show_inline_headings = show_inline_headings
 
     def get_passage(self, book, chapter, passage):
         """
@@ -257,23 +272,30 @@ class WebExtractor:
         #    - Ignore explicit translation notes in translations such as ESV
         # crossref
         #    - Ignore in-line references in translations such as WEB
-        # div with 'long-aside' class
+        # div with 'long-aside' class, unless show_commentary_asides is set
         #    - Ignore the commentary blocks The Voice places around the scripted verse
-        # span with 'inline-note' class
+        # span with 'inline-note' class, unless show_inline_notes is set
         #    - Ignore the bracketed expansion notes of the Expanded Bible, keeping the base wording
-        # b with 'inline-h3' class
+        # b with 'inline-h3' class, unless show_inline_headings is set
         #    - Ignore section headings embedded in a verse, such as those in the NABRE
         # Record this before the notes are removed so a following space can be pulled back off punctuation.
-        has_inline_notes = bool(soup.find_all('span', {'class': 'inline-note'}))
+        has_inline_notes = not self.show_inline_notes and bool(soup.find_all('span', {'class': 'inline-note'}))
+        superscript_classes = '^crossreference$|^footnote$'
+        if not self.show_inline_notes:
+            superscript_classes += '|^inline-note$'
+        division_classes = '^footnotes$|^dropdowns$|^crossrefs$|^passage-other-trans$'
+        if not self.show_commentary_asides:
+            division_classes += '|^long-aside$'
         removable_tags = soup.find_all(re.compile('^h1$|^h2$|^h3$|^h4$')) \
             + soup.find_all('a', {'class': re.compile('^full-chap-link$')}) \
-            + soup.find_all('sup', {'class': re.compile('^crossreference$|^footnote$|^inline-note$')}) \
-            + soup.find_all('div', {'class': re.compile(
-                '^footnotes$|^dropdowns$|^crossrefs$|^passage-other-trans$|^long-aside$')}) \
+            + soup.find_all('sup', {'class': re.compile(superscript_classes)}) \
+            + soup.find_all('div', {'class': re.compile(division_classes)}) \
             + soup.find_all('p', {'class': re.compile('^translation-note$')}) \
-            + soup.find_all('span', {'class': 'inline-note'}) \
-            + soup.find_all('b', {'class': 'inline-h3'}) \
             + soup.find_all('crossref')
+        if not self.show_inline_notes:
+            removable_tags += soup.find_all('span', {'class': 'inline-note'})
+        if not self.show_inline_headings:
+            removable_tags += soup.find_all('b', {'class': 'inline-h3'})
         # Normally, paragraphs with the 'first-line-none' class would contain valid passage contents.
         # In the GNV translation, this class name is specifically used for the blurb of notable chapter details.
         if translation == 'GNV':
