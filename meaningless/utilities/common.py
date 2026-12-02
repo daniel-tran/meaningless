@@ -22,7 +22,7 @@ if __package__:
         WLC_BOOKS,
         copyright_url,
     )
-else:
+else:  # pragma: no cover
     from translation_data import (
         ENGLISH_CHAPTER_OVERRIDES,
         EXTRA_BOOKS,
@@ -294,6 +294,10 @@ def leading_superscript_span(text):
     (3, 3)
     >>> leading_superscript_span('No number') is None
     True
+    >>> leading_superscript_span('¹-') is None
+    True
+    >>> leading_superscript_span('³-¹ Earlier') is None
+    True
     """
     stripped = text.lstrip()
     first = _read_superscript_digits(stripped, 0)
@@ -331,6 +335,12 @@ def organise_numbered_passages(passage_list, passage_from=1, max_gap=30):
     {1: '¹ In', 2: '² the', 3: '', 4: '⁴ beginning'}
     >>> organise_numbered_passages(['¹-² Both', '³ Next'])
     {1: '¹-² Both', 2: '¹-² Both', 3: '³ Next'}
+    >>> organise_numbered_passages(['No number'])
+    {1: 'No number'}
+    >>> organise_numbered_passages(['³ Later', '² Earlier'])
+    {1: '', 2: '', 3: '³ Later', 4: '² Earlier'}
+    >>> organise_numbered_passages(['¹-⁴⁰ Wide'], max_gap=5)
+    {1: '¹-⁴⁰ Wide'}
     """
     passages = {}
     expected = passage_from
@@ -1052,7 +1062,7 @@ include those books under the names and chapter counts of that edition. NRSV and
 the experimental NRSVUE Apocrypha extractor covers that one edition.
 '''
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover
     # Run this section when run as a standalone script. Don't run this part when being imported.
     import doctest
     doctest.testmod(verbose=True, optionflags=doctest.ELLIPSIS)
