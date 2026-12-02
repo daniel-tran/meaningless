@@ -8,7 +8,7 @@ Provide either a list of items or a couple of short sentences describing the cha
 
 ### Translation checklist
 If the pull request adds support for an additional Bible translation, confirm that the following items have been addressed:
-- [ ] Add a new test case to `unit_tests_bible_translations.py` for the new translation
-- [ ] Add all the necessary test data files under  `test\static\unit_tests_bible_translations` in a new folder named according to the new translation.
+- [ ] Add a new test case to `system_tests_bible_translations.py` for the new translation
+- [ ] Add all the necessary test data files under  `test\static\system_tests_bible_translations` in a new folder named according to the new translation.
 - [ ] Add appropriate modifications to the Web Extractor (and relevant unit tests) to account for translation-specific components.
 - [ ] Add appropriate modifications to the Base Downloader (and relevant unit tests) to specify any omitted passages in the translation.
