@@ -1,5 +1,15 @@
 # Change Log
 
+## 1.5.0
+- Added translation support for the remaining English Bible Gateway editions whose verses map onto one numbered passage, including deuterocanonical books where that edition publishes them: AMPC, CEB, CEV, CSBA, DARBY, DLNT, DRA, EASY, ERV, EXB, GNT, HCSB, ICB, MOUNCE, NABRE, NCB, NCV, NIRV, NRSVA, NRSVACE, NRSVCE, NTFE, OJB, RGT, RSVCE, TLB, TLV, VOICE, WE, WYC
+- Added Hebrew support for WLC (Old Testament, with the Hebrew chapter division of Joel and Malachi) and HHH (New Testament), using Bible Gateway's Hebrew book names and accepting English book names as well
+- Added Greek New Testament support for SBLGNT, THGNT, TR1550, TR1894 and WHNU, keeping each edition's published book titles
+- Passage text is normalised to Unicode NFC. Hebrew is kept in logical order, with vowel points, cantillation and qere/ketiv marks
+- Book lookup ignores case and Unicode composition, and downloads align omitted or ranged verses from the superscript numbers on the page
+- Omitted Expanded Bible expansion notes, The Voice commentary asides, and inline section headings such as those in the NABRE
+- The Mounce reverse interlinear keeps each English word together with its transliterated lemma
+- MSG, PHILLIPS, CJB, NMB, and non-English editions other than Hebrew, Greek and the existing Reina-Valera Antigua translation remain unsupported
+
 ## 1.4.0
 - Added `get_raw_output` flag to Base Downloader to obtain passage output as a data structure instead of writing to a local file
 - Added `capitalise_small_caps` flag to Base Downloader and Web Extractor to retain CSS capitalised words

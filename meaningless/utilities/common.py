@@ -2,10 +2,46 @@ from urllib.request import urlopen
 from urllib.error import URLError
 from time import sleep
 import re
+import unicodedata
+
+# translation_data is imported both as part of the package and when this file is run as a script
+# for its doctests (python meaningless/utilities/common.py), which does not set __package__.
+if __package__:
+    from meaningless.utilities.translation_data import (
+        ENGLISH_CHAPTER_OVERRIDES,
+        EXTRA_BOOKS,
+        GREEK_ALIASES,
+        GREEK_BOOKS,
+        HHH_ALIASES,
+        HHH_BOOKS,
+        OJB_ALIASES,
+        OJB_BOOKS,
+        THGNT_ALIASES,
+        THGNT_BOOKS,
+        WLC_ALIASES,
+        WLC_BOOKS,
+        copyright_url,
+    )
+else:
+    from translation_data import (
+        ENGLISH_CHAPTER_OVERRIDES,
+        EXTRA_BOOKS,
+        GREEK_ALIASES,
+        GREEK_BOOKS,
+        HHH_ALIASES,
+        HHH_BOOKS,
+        OJB_ALIASES,
+        OJB_BOOKS,
+        THGNT_ALIASES,
+        THGNT_BOOKS,
+        WLC_ALIASES,
+        WLC_BOOKS,
+        copyright_url,
+    )
 
 # This is a collection of helper methods used across the various modules.
 
-MEANINGLESS_VERSION = '1.4.0'
+MEANINGLESS_VERSION = '1.5.0'
 '''
 The current version of the Meaningless library.
 '''
@@ -25,8 +61,8 @@ def is_unsupported_translation(translation):
     >>> is_unsupported_translation('NIV')
     False
     """
-    # These translations are particularly difficult to extract information from due to them using
-    # non-conventional page layouts compared to other translations: 'MOUNCE', 'VOICE', 'MSG', 'PHILLIPS'
+    # MSG and PHILLIPS number verses in ranges (for example "2-11"), which cannot be stored as one
+    # passage per verse. CJB and NMB were removed after Bible Gateway numbering regressions.
     return translation.upper() not in BIBLE_TRANSLATIONS.keys()
 
 
@@ -72,6 +108,61 @@ def get_end_of_chapter():
     return 9000
 
 
+# Case-folded alternate spellings that are not tied to one translation. The value is also case-folded
+# and is looked up again, so it can name either a canonical book or another alias.
+_GLOBAL_BOOK_ALIASES = {
+    'song of solomon': 'song of songs',
+    'psalms': 'psalm',
+    'phillippians': 'philippians',
+}
+
+
+def _fold_book_name(book):
+    """Normalise a book name for comparison without changing the form sent to Bible Gateway."""
+    return unicodedata.normalize('NFC', str(book)).casefold()
+
+
+def resolve_book(book, translation='NIV'):
+    """
+    Resolve a book name to the form Bible Gateway uses for that translation, and its chapter count.
+
+    Matching ignores case and Unicode composition. English names are accepted for Hebrew, Greek and
+    the Orthodox Jewish Bible via each translation's alias table. ``Song of Solomon``, ``Psalms`` and
+    the one-L spelling of Philippians are accepted for every translation that uses the usual name.
+
+    :param book: Name of the book
+    :type book: str
+    :param translation: Translation code. For example, 'NIV', 'WLC', 'SBLGNT'
+    :type translation: str
+    :return: Canonical book name and chapter count. The name is None when the book is not in the
+             translation, including when the translation is unsupported or the testament is absent.
+    :rtype: tuple[str or None, int]
+    """
+    bible_translation = translation.upper()
+    if bible_translation not in BIBLE_TRANSLATIONS:
+        return None, 0
+    entry = BIBLE_TRANSLATIONS[bible_translation]
+    books = entry['Books']
+    folded_books = {_fold_book_name(name): name for name in books}
+    folded_aliases = {_fold_book_name(alias): canonical
+                      for alias, canonical in entry.get('Aliases', {}).items()}
+
+    def lookup(folded_name):
+        if folded_name in folded_books:
+            canonical = folded_books[folded_name]
+            return canonical, books[canonical]
+        canonical = folded_aliases.get(folded_name)
+        if canonical is not None and _fold_book_name(canonical) in folded_books:
+            canonical = folded_books[_fold_book_name(canonical)]
+            return canonical, books[canonical]
+        redirected = _GLOBAL_BOOK_ALIASES.get(folded_name)
+        if redirected and redirected != folded_name:
+            return lookup(redirected)
+        return None, 0
+
+    return lookup(_fold_book_name(book))
+
+
 def get_chapter_count(book, translation='NIV'):
     """
     A helper function to return the number of chapters in a given book for a particular translation.
@@ -91,24 +182,171 @@ def get_chapter_count(book, translation='NIV'):
     0
     >>> get_chapter_count('Juan', 'RVA')
     21
+    >>> get_chapter_count('Song Of Solomon')
+    8
+    >>> get_chapter_count('Psalms')
+    150
+    >>> get_chapter_count('Joel', 'WLC')
+    4
+    >>> get_chapter_count('יואל', 'WLC')
+    4
+    >>> get_chapter_count('John', 'SBLGNT')
+    21
+    >>> get_chapter_count('ΚΑΤΑ ΙΩΑΝΝΗΝ', 'SBLGNT')
+    21
+    >>> get_chapter_count('Genesis', 'SBLGNT')
+    0
+    >>> get_chapter_count('Revelation', 'DLNT')
+    22
+    >>> get_chapter_count('Daniel', 'DRA')
+    14
+    >>> get_chapter_count('Tobit', 'CEB')
+    14
     """
-    bible_translation = translation.upper()
-    bible_book = book.title()
+    _canonical, count = resolve_book(book, translation)
+    return count
 
-    if bible_book == 'Song Of Solomon':
-        # Song Of Songs has an alternate name
-        bible_book = 'Song Of Songs'
-    elif bible_book == 'Psalms':
-        # Psalm and its plural variation are basically the same book, but prefer the singular variant
-        bible_book = 'Psalm'
-    elif bible_book == 'Phillippians':
-        # Most, if not all, translations use the spelling with one L but also accept the alternative spelling
-        bible_book = 'Philippians'
 
-    if bible_translation in BIBLE_TRANSLATIONS.keys() and \
-       bible_book in BIBLE_TRANSLATIONS[bible_translation]['Books'].keys():
-        return BIBLE_TRANSLATIONS[bible_translation]['Books'][bible_book]
-    return 0
+def get_gateway_book_name(book, translation='NIV'):
+    """
+    Return the book name that Bible Gateway accepts for this translation.
+
+    Title-cased Greek is not accepted by the site, so the stored catalogue keeps the published
+    spelling (often uppercase Greek, or the Hebrew name) and this function returns that spelling.
+
+    :param book: Name of the book, in English or in the translation's own language
+    :type book: str
+    :param translation: Translation code
+    :type translation: str
+    :return: Book name to use in a Bible Gateway search. The input is returned, Unicode-normalised,
+             when it is not a known book.
+    :rtype: str
+
+    >>> get_gateway_book_name('John', 'SBLGNT')
+    'ΚΑΤΑ ΙΩΑΝΝΗΝ'
+    >>> get_gateway_book_name('κατα ιωαννην', 'SBLGNT')
+    'ΚΑΤΑ ΙΩΑΝΝΗΝ'
+    >>> get_gateway_book_name('ecclesiastes')
+    'Ecclesiastes'
+    >>> get_gateway_book_name('Barnabas')
+    'Barnabas'
+    """
+    canonical, _count = resolve_book(book, translation)
+    if canonical:
+        return canonical
+    return unicodedata.normalize('NFC', str(book))
+
+
+def _read_superscript_digits(text, index):
+    """Read a run of superscript digits starting at index. Returns ``(number, new_index)`` or None."""
+    superscript_digits = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+    end = index
+    while end < len(text) and text[end] in superscript_digits:
+        end += 1
+    if end == index:
+        return None
+    number = int(text[index:end].translate(str.maketrans(superscript_digits, '0123456789')))
+    return number, end
+
+
+def leading_superscript_number(text):
+    """
+    Read a single verse number from leading superscript digits.
+
+    A range such as ``²-¹¹`` is not a single verse and returns None. Whitespace before the digits
+    is ignored.
+
+    :param text: Passage text
+    :type text: str
+    :return: The verse number, or None when the text does not start with a single superscript verse.
+    :rtype: int or None
+
+    >>> leading_superscript_number('¹² The next verse')
+    12
+    >>> leading_superscript_number('  ³ In the beginning')
+    3
+    >>> leading_superscript_number('²-¹¹ Smoke') is None
+    True
+    >>> leading_superscript_number('No number here') is None
+    True
+    """
+    span = leading_superscript_span(text)
+    if span is None or span[0] != span[1]:
+        return None
+    return span[0]
+
+
+def leading_superscript_span(text):
+    """
+    Read a leading superscript verse or verse range.
+
+    ``¹-²`` covers both verses. Editions such as the Living Bible print one paragraph for the
+    whole range and return that same paragraph for every verse inside it.
+
+    :param text: Passage text
+    :type text: str
+    :return: Inclusive ``(start, end)`` verse numbers, or None when there is no leading number.
+    :rtype: tuple[int, int] or None
+
+    >>> leading_superscript_span('¹-² Before anything else existed')
+    (1, 2)
+    >>> leading_superscript_span('³ He created')
+    (3, 3)
+    >>> leading_superscript_span('No number') is None
+    True
+    """
+    stripped = text.lstrip()
+    first = _read_superscript_digits(stripped, 0)
+    if first is None:
+        return None
+    start, index = first
+    if index < len(stripped) and stripped[index] in '-⁻–—':
+        second = _read_superscript_digits(stripped, index + 1)
+        if second is None or second[0] < start:
+            return None
+        return start, second[0]
+    return start, start
+
+
+def organise_numbered_passages(passage_list, passage_from=1, max_gap=30):
+    """
+    Key passage strings by the superscript verse number they start with, and fill gaps.
+
+    Bible Gateway omits some verses entirely. The next verse then carries a higher number, and the
+    missing numbers are stored as empty strings so later verses keep their real numbers. A printed
+    range such as ``¹-²`` is stored under every verse in the range, which is what a search for each
+    of those verses returns. A jump larger than ``max_gap`` is treated as a numbering failure and
+    is not filled.
+
+    :param passage_list: Passage strings in the order Bible Gateway returned them
+    :type passage_list: list
+    :param passage_from: Verse number of the first requested passage
+    :type passage_from: int
+    :param max_gap: Largest omitted run, or range, that will be expanded
+    :type max_gap: int
+    :return: Passages keyed by verse number
+    :rtype: dict
+
+    >>> organise_numbered_passages(['¹ In', '² the', '⁴ beginning'])
+    {1: '¹ In', 2: '² the', 3: '', 4: '⁴ beginning'}
+    >>> organise_numbered_passages(['¹-² Both', '³ Next'])
+    {1: '¹-² Both', 2: '¹-² Both', 3: '³ Next'}
+    """
+    passages = {}
+    expected = passage_from
+    for passage in passage_list:
+        span = leading_superscript_span(passage)
+        if span is None or span[0] < expected or span[1] - expected > max_gap:
+            start = end = expected
+        else:
+            start, end = span
+            if start > expected:
+                for missing in range(expected, start):
+                    passages[missing] = ''
+        for number in range(start, end + 1):
+            passages[number] = passage
+        expected = end + 1
+    return passages
 
 
 def get_page(url, retry_count=3, retry_delay=2):
@@ -262,6 +500,8 @@ def get_translation_language(translation):
     >>> get_translation_language('RVA')
     'Español'
     >>> get_translation_language('mounce')
+    'English'
+    >>> get_translation_language('msg')
     ''
     """
     bible_translation = translation.upper()
@@ -283,6 +523,8 @@ def get_minimal_copyright_text(translation):
     >>> get_minimal_copyright_text('NIV')
     '(NIV)'
     >>> get_minimal_copyright_text('mounce')
+    '(mounce)'
+    >>> get_minimal_copyright_text('msg')
     ''
     """
     bible_translation = translation.upper()
@@ -305,6 +547,8 @@ def get_translation_copyright(translation):
     >>> get_translation_copyright('RVA')
     'https://www.biblegateway.com/versions/Reina-Valera-Antigua-RVA-Biblia/#copy'
     >>> get_translation_copyright('mounce')
+    'https://www.biblegateway.com/versions/Mounce-Reverse-Interlinear-New-Testament/#copy'
+    >>> get_translation_copyright('msg')
     ''
     """
     bible_translation = translation.upper()
@@ -368,16 +612,20 @@ def cast_to_str_or_int(text, cast_to_str):
     return str(text)
 
 
-def get_bible_data_for_language(language, mode=0):
+def get_bible_data_for_language(language, mode=0, edition=None):
     """
     A helper function to return miscellaneous Bible data for a particular supported language
 
     :param language: Language
     :type language: str
     :param mode: Numeric value corresponding to a specific data set. Defaults to 0.
-                 0 = All information
+                 0 = Old and New Testaments
                  1 = New Testament only
+                 2 = Old Testament only
     :type mode: int
+    :param edition: Optional book-name edition when a language has more than one published naming
+                    scheme. ``'thgnt'`` selects the Tyndale House Greek titles. Defaults to None.
+    :type edition: str or None
     :return: Dictionary containing Bible data relating to a particular supported language
     :rtype: dict
 
@@ -389,6 +637,12 @@ def get_bible_data_for_language(language, mode=0):
     {'Language': 'Español', 'Books': {...'Rut': 4...}
     >>> get_bible_data_for_language('Saiyan')
     {'Language': 'Saiyan', 'Books': {}}
+    >>> get_bible_data_for_language('Hebrew', mode=2)['Books']['יואל']
+    4
+    >>> get_bible_data_for_language('Greek', mode=1)['Books']['ΚΑΤΑ ΙΩΑΝΝΗΝ']
+    21
+    >>> get_bible_data_for_language('Greek', edition='thgnt')['Books']['ΕΥΑΓΓΕΛΙΟΝ ΚΑΤΑ ΙΩΑΝΝΗΝ']
+    21
     """
     bible_language = language.title()
 
@@ -542,9 +796,22 @@ def get_bible_data_for_language(language, mode=0):
         }
     }
 
+    # Hebrew and Greek titles come from Bible Gateway's own book lists. Greek has two naming schemes.
+    bible_book_mapping['Hebrew'] = {
+        'OT': WLC_BOOKS,
+        'NT': HHH_BOOKS,
+    }
+    greek_nt = THGNT_BOOKS if str(edition).lower() == 'thgnt' else GREEK_BOOKS
+    bible_book_mapping['Greek'] = {
+        'OT': {},
+        'NT': greek_nt,
+    }
+
     if bible_language in bible_book_mapping.keys():
         if mode == 1:
             bible_books = bible_book_mapping[bible_language]['NT']
+        elif mode == 2:
+            bible_books = bible_book_mapping[bible_language]['OT']
         else:
             # Default to all information when the mode doesn't match one of the preset data sets
             bible_books = {**bible_book_mapping[bible_language]['OT'], **bible_book_mapping[bible_language]['NT']}
@@ -552,10 +819,40 @@ def get_bible_data_for_language(language, mode=0):
         # Unsupported language
         bible_books = {}
 
+    # Copy so a caller cannot mutate the shared Hebrew or Greek catalogues.
     return {
          'Language': bible_language,
-         'Books': bible_books
+         'Books': dict(bible_books)
     }
+
+
+def _build_translation(code, language, slug, mode=0, edition=None, aliases=None, books=None):
+    """
+    Assemble one entry of BIBLE_TRANSLATIONS.
+
+    Chapter-count overrides and deuterocanonical books discovered on the Bible Gateway book list
+    are applied from the catalogues in translation_data. Native book tables (Hebrew, Greek, OJB)
+    are passed in directly because they do not share the English names.
+    """
+    if books is None:
+        data = get_bible_data_for_language(language, mode, edition)
+        book_map = data['Books']
+        language_name = data['Language']
+    else:
+        book_map = dict(books)
+        language_name = language
+    for name, count in ENGLISH_CHAPTER_OVERRIDES.get(code, {}).items():
+        book_map[name] = count
+    book_map.update(EXTRA_BOOKS.get(code, {}))
+    entry = {
+        'Language': language_name,
+        'Books': book_map,
+        BIBLE_KEY_COPYRIGHT: copyright_url(slug),
+    }
+    if aliases:
+        # Copy so editions that share a naming scheme do not share one mutable alias table.
+        entry['Aliases'] = dict(aliases)
+    return entry
 
 
 BIBLE_KEY_COPYRIGHT = 'Copyright'
@@ -689,6 +986,58 @@ BIBLE_TRANSLATIONS = {
         **get_bible_data_for_language('English'),
         BIBLE_KEY_COPYRIGHT: 'https://www.biblegateway.com/versions/Youngs-Literal-Translation-YLT-Bible/#copy'
     },
+    # Further English editions from the Bible Gateway version list. Deuterocanonical books and
+    # chapter counts that differ from the NIV (Jewish or Catholic verse divisions) come from
+    # that edition's own book list.
+    'AMPC': _build_translation('AMPC', 'English', 'Amplified-Bible-Classic-Edition-AMPC'),
+    'CEB': _build_translation('CEB', 'English', 'Common-English-Bible-CEB'),
+    'CEV': _build_translation('CEV', 'English', 'Contemporary-English-Version-CEV-Bible'),
+    'CSBA': _build_translation('CSBA', 'English', 'Christian-Standard-Bible-Anglicised-CSBA-Bible'),
+    'DARBY': _build_translation('DARBY', 'English', 'Darby-Translation-Bible'),
+    'DLNT': _build_translation('DLNT', 'English', 'Disciples-Literal-New-Testament-DLNT', mode=1),
+    'DRA': _build_translation('DRA', 'English', 'Douay-Rheims-1899-American-Edition-DRA-Bible'),
+    'EASY': _build_translation('EASY', 'English', 'EasyEnglish-Bible-EASY'),
+    'ERV': _build_translation('ERV', 'English', 'Easy-to-Read-Version-ERV-Bible'),
+    'EXB': _build_translation('EXB', 'English', 'Expanded-Bible-EXB'),
+    'GNT': _build_translation('GNT', 'English', 'Good-News-Translation-GNT-Bible'),
+    'HCSB': _build_translation('HCSB', 'English', 'Holman-Christian-Standard-Bible-HCSB'),
+    'ICB': _build_translation('ICB', 'English', 'International-Childrens-Bible-ICB'),
+    'MOUNCE': _build_translation('MOUNCE', 'English', 'Mounce-Reverse-Interlinear-New-Testament', mode=1),
+    'NABRE': _build_translation('NABRE', 'English', 'New-American-Bible-Revised-Edition-NABRE-Bible'),
+    'NCB': _build_translation('NCB', 'English', 'New-Catholic-Bible-NCB-Bible'),
+    'NCV': _build_translation('NCV', 'English', 'New-Century-Version-NCV-Bible'),
+    'NIRV': _build_translation('NIRV', 'English', 'New-International-Readers-Version-NIRV-Bible'),
+    'NRSVA': _build_translation('NRSVA', 'English', 'New-Revised-Standard-Version-Anglicised-NRSVA-Bible'),
+    'NRSVACE': _build_translation('NRSVACE', 'English',
+                                 'New-Revised-Standard-Version-Anglicised-Catholic-Edition-NRSVACE-Bible'),
+    'NRSVCE': _build_translation('NRSVCE', 'English',
+                                'New-Revised-Standard-Version-Catholic-Edition-NRSVCE-Bible'),
+    'NTFE': _build_translation('NTFE', 'English', 'New-Testament-for-Everyone-NTFE', mode=1),
+    'OJB': _build_translation('OJB', 'English', 'Orthodox-Jewish-Bible-OJB',
+                              aliases=OJB_ALIASES, books=OJB_BOOKS),
+    'RGT': _build_translation('RGT', 'English', 'Revised-Geneva-Translation-RGT-Bible'),
+    'RSVCE': _build_translation('RSVCE', 'English', 'Revised-Standard-Version-Catholic-Edition-RSVCE-Bible'),
+    'TLB': _build_translation('TLB', 'English', 'The-Living-Bible-TLB'),
+    'TLV': _build_translation('TLV', 'English', 'Tree-of-Life-Version-TLV-Bible'),
+    'VOICE': _build_translation('VOICE', 'English', 'The-Voice-Bible'),
+    'WE': _build_translation('WE', 'English', 'Worldwide-English-New-Testament-WE', mode=1),
+    'WYC': _build_translation('WYC', 'English', 'Wycliffe-Bible-WYC'),
+    # Hebrew. Book names are the ones Bible Gateway publishes. English names are aliases.
+    'HHH': _build_translation('HHH', 'Hebrew', 'Habrit-Hakhadasha-Haderekh', mode=1, aliases=HHH_ALIASES),
+    'WLC': _build_translation('WLC', 'Hebrew', 'The-Westminster-Leningrad-Codex-WLC', mode=2,
+                              aliases=WLC_ALIASES),
+    # Greek New Testament editions. SBLGNT, TR1550, TR1894 and WHNU share one set of titles.
+    # THGNT publishes a different set, including different spellings.
+    'SBLGNT': _build_translation('SBLGNT', 'Greek', 'SBL-Greek-New-Testament-SBLGNT', mode=1,
+                                 aliases=GREEK_ALIASES),
+    'THGNT': _build_translation('THGNT', 'Greek', 'Tyndale-House-Greek-New-Testament', mode=1,
+                                edition='thgnt', aliases=THGNT_ALIASES),
+    'TR1550': _build_translation('TR1550', 'Greek', '1550-Stephanus-Greek-New-Testament-TR1550', mode=1,
+                                 aliases=GREEK_ALIASES),
+    'TR1894': _build_translation('TR1894', 'Greek', '1894-Scrivener-Greek-New-Testament-TR1894', mode=1,
+                                 aliases=GREEK_ALIASES),
+    'WHNU': _build_translation('WHNU', 'Greek', '1881-Westcott-Hort-Greek-New-Testament-WHNU', mode=1,
+                               aliases=GREEK_ALIASES),
     # Spanish
     'RVA': {
         **get_bible_data_for_language('Español'),
@@ -696,8 +1045,11 @@ BIBLE_TRANSLATIONS = {
     }
 }
 '''
-The mapping of supported translations and associated Bible data, excluding Apocrypha information. For simplicity, all
-book names use their common variant (e.g. 'Song Of Songs' instead of 'Song Of Solomon').
+The mapping of supported translations and associated Bible data. English book names are the common variant
+(for example 'Song Of Songs' rather than 'Song Of Solomon'). Hebrew and Greek entries use the book names
+Bible Gateway publishes, and also accept the English names. Editions that publish deuterocanonical books
+include those books under the names and chapter counts of that edition. NRSV and NRSVUE still omit them;
+the experimental NRSVUE Apocrypha extractor covers that one edition.
 '''
 
 if __name__ == "__main__":

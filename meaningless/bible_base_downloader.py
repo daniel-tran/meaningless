@@ -403,10 +403,23 @@ class BaseDownloader:
         """
         online_bible.output_as_list = True
         passage_list = online_bible.get_passages(book, chapter, passage_from, passage_to)
-        # passage_num is the numerical representation of the Unicode passage number at the start of each passage
+        # When verse numbers are visible, key each passage by the superscript it actually carries and fill any
+        # gap with an empty string. That keeps omitted verses aligned for every translation, including ones that
+        # are not listed below. The list is still required when numbers have been stripped, because there is then
+        # nothing on the passage to show which verse was skipped.
+        if self.show_passage_numbers:
+            passages = {}
+            for number, passage in common.organise_numbered_passages(passage_list, passage_from).items():
+                # First passage of the chapter may not always have a verse number.
+                # Unclear if this is a formatting issue on the Bible Gateway site, but it is added for consistency.
+                # This is not done on the web extractor due to the difficulty of selecting the first passage in an
+                # arbitrary range.
+                if number == 1 and not passage.startswith('¹ '):
+                    passage = f'¹ {passage}'
+                passages[self.__key_cast(number)] = passage
+            return passages
+
         passage_num = passage_from
-        # self.translation is not used, since getting this far means that the translation used in the
-        # earlier call to get_passages is guaranteed to be valid.
         is_translation_with_omitted_passages = online_bible.translation in \
             self.__translations_with_omitted_passages.keys()
         passages = {}
@@ -425,13 +438,6 @@ class BaseDownloader:
                     # passage and once for the passage after the omitted passage (whose contents is accessible in
                     # this particular iteration)
                     passage_num += 1
-
-            # First passage of the chapter may not always have a verse number.
-            # Unclear if this is a formatting issue on the Bible Gateway site, but it is added for consistency.
-            # This is not done on the web extractor due to the difficulty of selecting the first passage in an
-            # arbitrary range.
-            if passage_num == 1 and self.show_passage_numbers and not passage.startswith('¹ '):
-                passage = f'¹ {passage}'
 
             passages[self.__key_cast(passage_num)] = passage
             passage_num += 1

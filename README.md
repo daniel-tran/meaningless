@@ -34,18 +34,37 @@ You can view the API documentation as static HTML documents from `docs\index.htm
 
 # Supported translations
 
+Passage text is fetched from Bible Gateway when you ask for it. It is not shipped with this package. Each downloaded file records that translation's copyright page on Bible Gateway. You are responsible for following that translation's licence and Bible Gateway's terms.
+
+`get_passage` and the downloaders accept the book names of that translation. `search` accepts any reference Bible Gateway's own search box accepts. Hebrew, Greek and the Orthodox Jewish Bible also accept the usual English book names. Hebrew is returned in logical Unicode order (with vowel points and cantillation kept) and normalised to NFC, so a bidirectional-aware display shows it right to left. Greek is normalised to NFC as well.
+
+Chapter counts follow that edition. The Westminster Leningrad Codex, the Tree of Life Version, the New American Bible Revised Edition and the New Catholic Bible use the Hebrew chapter division in which Joel has 4 chapters and Malachi has 3. Catholic editions may keep the additions inside Esther or Daniel instead of as separate books, so those books are longer than in the NIV.
+
 ## English
 
-- AMP
-- ASV
 - AKJV
+- AMP
+- AMPC
+- ASV
 - BRG
+- CEB (deuterocanon)
+- CEV
 - CSB
+- CSBA
+- DARBY
+- DLNT (New Testament)
+- DRA (deuterocanon; Esther 16, Daniel 14)
+- EASY
 - EHV
+- ERV
 - ESV
 - ESVUK
+- EXB
+- GNT (deuterocanon)
 - GNV
 - GW
+- HCSB
+- ICB
 - ISV
 - JUB
 - KJV
@@ -53,24 +72,68 @@ You can view the API documentation as static HTML documents from `docs\index.htm
 - LEB
 - LSB
 - MEV
+- MOUNCE (New Testament reverse interlinear: English word, then its transliterated lemma)
+- NABRE (deuterocanon; Daniel 14, Joel 4, Malachi 3)
 - NASB
 - NASB1995
+- NCB (deuterocanon; Esther 9, Daniel 14, Joel 4, Malachi 3)
+- NCV
 - NET
+- NIRV
 - NIV
 - NIVUK
 - NKJV
 - NLT
 - NLV
 - NOG
+- NRSVA (deuterocanon)
 - NRSV
+- NRSVACE (deuterocanon; Daniel 14)
+- NRSVCE (deuterocanon; Daniel 14)
 - NRSVUE
+- NTFE (New Testament)
+- OJB (transliterated book names, English names also accepted)
+- RGT
 - RSV
+- RSVCE (deuterocanon; Daniel 14)
+- TLB
+- TLV (Joel 4, Malachi 3)
+- VOICE
+- WE (New Testament)
 - WEB
+- WYC (deuterocanon)
 - YLT
+
+NRSV and NRSVUE still omit the Apocrypha from this list. The experimental NRSVUE Apocrypha extractor covers that edition.
+
+The Expanded Bible's bracketed expansion notes are omitted. The Voice's commentary asides are omitted; short asides that are part of the script are kept.
+
+## Hebrew
+
+- HHH (New Testament; Habrit Hakhadasha/Haderekh). Some book names are the abbreviated forms Bible Gateway publishes.
+- WLC (Old Testament; Westminster Leningrad Codex. Joel has 4 chapters and Malachi has 3.)
+
+## Greek
+
+SBLGNT, TR1550, TR1894 and WHNU share one set of book titles, such as `ΚΑΤΑ ΙΩΑΝΝΗΝ`. THGNT uses its own titles, such as `ΕΥΑΓΓΕΛΙΟΝ ΚΑΤΑ ΙΩΑΝΝΗΝ`. TR1550, TR1894 and WHNU are the unaccented texts Bible Gateway serves. SBLGNT and THGNT keep polytonic Greek.
+
+- SBLGNT (New Testament)
+- THGNT (New Testament)
+- TR1550 (New Testament)
+- TR1894 (New Testament)
+- WHNU (New Testament)
 
 ## Español
 
 - RVA
+
+## Not supported yet
+
+These Bible Gateway editions are still unsupported:
+
+- **MSG** and **PHILLIPS** number passages in ranges (for example verses 2–11 as one block) that do not map onto one verse number per passage.
+- **CJB** and **NMB** were removed after numbering regressions on Bible Gateway (CJB psalms that start at verse 0, and NMB no longer returning Mark 9:1 on its own). Those regressions are still present.
+- **Other languages** (including Latin, German, French, further Spanish editions, and Chinese) need a verified book-name catalogue of their own. The same alias, testament and chapter-count mechanism used for Hebrew and Greek is how those would be added. Audio-only and PDF-only editions have no passage text to extract.
 
 # Usage
 

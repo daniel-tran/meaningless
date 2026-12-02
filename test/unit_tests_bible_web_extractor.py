@@ -151,7 +151,7 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(luke17_36, text, 'Passage is incorrect')
 
     def test_get_passage_unsupported_translation(self):
-        bible = WebExtractor(translation='mounce')
+        bible = WebExtractor(translation='msg')
         self.assertRaises(UnsupportedTranslationError, bible.search, 'Song of Songs 1:4')
 
     def test_get_passage_nlt(self):
@@ -544,6 +544,121 @@ class UnitTests(unittest.TestCase):
         text2 = bible.search_multiple(['Ecclesiastes 1:17;Philemon 1:1', ''])
         # While unconventional, this still resolves to a valid search URL
         self.assertEqual(text1, text2, 'Passage is incorrect')
+
+    def test_added_translations_extract_cleanly(self):
+        # One short passage per newly supported edition. The snippets are only long enough to show that
+        # the verse text survived and that notes, headings and footers did not.
+        samples = {
+            'AMPC': ('John 1:1', 'In the beginning [before all time] was the Word'),
+            'CEB': ('John 1:1', 'In the beginning was the Word'),
+            'CEV': ('John 1:1', 'who is called the Word'),
+            'CSBA': ('John 1:1', 'the Word was with God'),
+            'DARBY': ('John 1:1', 'In [the] beginning was the Word'),
+            'DLNT': ('John 1:1', 'In the beginning was the Word'),
+            'DRA': ('John 1:1', 'In the beginning was the Word'),
+            'EASY': ('John 1:1', 'the Word was already there'),
+            'ERV': ('John 1:1', 'Before the world began, the Word was there'),
+            'GNT': ('John 1:1', 'the Word already existed'),
+            'HCSB': ('John 1:1', 'the Word was with God'),
+            'ICB': ('John 1:1', 'Before the world began, there was the Word'),
+            'NCB': ('John 1:1', 'In the beginning was the Word'),
+            'NCV': ('John 1:1', 'In the beginning there was the Word'),
+            'NIRV': ('John 1:1', 'the Word was already there'),
+            'NRSVA': ('John 1:1', 'In the beginning was the Word'),
+            'NRSVACE': ('John 1:1', 'In the beginning was the Word'),
+            'NRSVCE': ('John 1:1', 'In the beginning was the Word'),
+            'NTFE': ('John 1:1', 'The Word was close beside God'),
+            'RGT': ('John 1:1', 'In the beginning was the Word'),
+            'RSVCE': ('John 1:1', 'In the beginning was the Word'),
+            'TLB': ('John 1:1', '¹-² Before anything else existed, there was Christ'),
+            'TLV': ('John 1:1', 'In the beginning was the Word'),
+            'WE': ('John 1:1', 'The Word already was'),
+            'WYC': ('John 1:1', 'In the beginning was the word'),
+        }
+        banned = ('Footnotes', 'Cross references', 'Read full chapter', '<a ', '<sup')
+        for translation, (passage, snippet) in samples.items():
+            text = WebExtractor(translation=translation).search(passage)
+            self.assertTrue(text.strip(), translation)
+            self.assertIn(snippet, text, translation)
+            for marker in banned:
+                self.assertNotIn(marker, text, f'{translation} leaked {marker}')
+
+    def test_original_language_and_special_layouts(self):
+        wlc = 'בְּרֵאשִׁ֖ית בָּרָ֣א אֱלֹהִ֑ים אֵ֥ת הַשָּׁמַ֖יִם וְאֵ֥ת הָאָֽרֶץ׃'
+        sblgnt = 'Ἐν ἀρχῇ ἦν ὁ λόγος, καὶ ὁ λόγος ἦν πρὸς τὸν θεόν, καὶ θεὸς ἦν ὁ λόγος.'
+        stephanus = 'εν αρχη ην ο λογος και ο λογος ην προς τον θεον και θεος ην ο λογος'
+        # Logical Hebrew order is preserved (the verse still begins with bet), including niqqud.
+        self.assertEqual(wlc, WebExtractor(translation='WLC').get_passage('Genesis', 1, 1))
+        self.assertEqual(wlc, WebExtractor(translation='WLC').get_passage('בראשית', 1, 1))
+        # A verse that is not verse 1 keeps a superscript number, and the qere/ketiv marks stay.
+        wlc_joel = WebExtractor(translation='WLC').search('Joel 4:1')
+        self.assertTrue(wlc_joel.startswith('כִּ֗י'), wlc_joel)
+        self.assertIn('׳אָשׁוּב׳', wlc_joel)
+        self.assertIn('״אָשִׁ֛יב״', wlc_joel)
+        ranged = WebExtractor(translation='WLC').search('Genesis 1:1-3')
+        self.assertIn('² ', ranged)
+        self.assertIn('³ ', ranged)
+
+        self.assertEqual(sblgnt, WebExtractor(translation='SBLGNT').get_passage('John', 1, 1))
+        self.assertEqual(sblgnt, WebExtractor(translation='SBLGNT').get_passage('Κατα Ιωαννην', 1, 1))
+        self.assertEqual(sblgnt, WebExtractor(translation='THGNT').get_passage('John', 1, 1))
+        self.assertEqual(stephanus, WebExtractor(translation='TR1550').search('John 1:1'))
+        self.assertEqual(stephanus, WebExtractor(translation='TR1894').search('John 1:1'))
+        self.assertEqual(stephanus, WebExtractor(translation='WHNU').search('John 1:1'))
+
+        # The Hebrew New Testament uses Bible Gateway's published (sometimes abbreviated) book names.
+        hhh = WebExtractor(translation='HHH')
+        hebrew_john = 'בראשית היה הדבר, והדבר היה עם האלוהים, ואלוהים היה הדבר.'
+        self.assertEqual(hebrew_john, hhh.get_passage('John', 1, 1))
+        self.assertEqual(hebrew_john, hhh.get_passage('הבשורה על-פי יוחנן', 1, 1))
+        self.assertNotIn('א ', hebrew_john)
+
+        # Reverse interlinear keeps the English surface and the transliterated lemma distinct.
+        mounce = WebExtractor(translation='MOUNCE').search('John 1:1')
+        self.assertIn('In (en) the beginning (archē)', mounce)
+        self.assertIn('Word (logos)', mounce)
+        self.assertNotIn('In en the', mounce)
+
+        # Expanded Bible notes are dropped, including the space they left before punctuation.
+        exb = WebExtractor(translation='EXB').search('Ecclesiastes 1:2')
+        self.assertIn('·Useless!', exb)
+        self.assertNotIn('Preacher', exb)
+        self.assertNotIn('Absurd', exb)
+
+        # The Voice's commentary aside is dropped; the scripted line is kept.
+        voice = WebExtractor(translation='VOICE').search('John 1:1')
+        self.assertIn('Before time itself was measured, the Voice was speaking.', voice)
+        self.assertNotIn('This Gospel begins', voice)
+
+        # In-prose citations that the Orthodox Jewish Bible prints as part of the sentence are kept.
+        ojb = WebExtractor(translation='OJB').get_passage('Yochanan', 1, 1)
+        self.assertIn('YESHAYAH 55:11', ojb)
+        self.assertIn('Dvar Hashem', ojb)
+        self.assertNotIn('Footnotes', ojb)
+
+        # Section headings and footnotes embedded beside the NABRE verse are not part of the text.
+        nabre = WebExtractor(translation='NABRE').search('Genesis 1:1')
+        self.assertIn('when God created the heavens and the earth', nabre)
+        self.assertNotIn('Story of Creation', nabre)
+        self.assertNotIn('Priestly', nabre)
+
+        # Deuterocanonical books are addressable when that edition publishes them.
+        tobit = WebExtractor(translation='CEB').search('Tobit 1:1')
+        self.assertTrue(tobit.startswith('This scroll is a story told by Tobit'))
+        self.assertNotIn('Footnotes', tobit)
+
+    def test_missing_testament_is_rejected(self):
+        # Old-Testament-only and New-Testament-only editions fail the search instead of returning
+        # another translation's text or an empty passage that looks successful.
+        for translation, passage in (
+                ('WLC', 'John 1:1'),
+                ('SBLGNT', 'Genesis 1:1'),
+                ('HHH', 'Genesis 1:1'),
+                ('DLNT', 'Genesis 1:1'),
+                ('MOUNCE', 'Genesis 1:1'),
+                ('WE', 'Genesis 1:1')):
+            bible = WebExtractor(translation=translation)
+            self.assertRaises(InvalidSearchError, bible.search, passage)
 
     # -------------- Tests which are ignored due to being unsupported translations --------------
 
