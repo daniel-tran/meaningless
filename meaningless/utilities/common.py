@@ -22,6 +22,11 @@ if __package__:
         WLC_BOOKS,
         copyright_url,
     )
+    from meaningless.utilities.language_catalogues import (
+        BOOK_LISTS,
+        ENGLISH_BOOK_NAMES,
+        OTHER_LANGUAGE_EDITIONS,
+    )
 else:  # pragma: no cover
     from translation_data import (
         ENGLISH_CHAPTER_OVERRIDES,
@@ -37,6 +42,11 @@ else:  # pragma: no cover
         WLC_ALIASES,
         WLC_BOOKS,
         copyright_url,
+    )
+    from language_catalogues import (
+        BOOK_LISTS,
+        ENGLISH_BOOK_NAMES,
+        OTHER_LANGUAGE_EDITIONS,
     )
 
 # This is a collection of helper methods used across the various modules.
@@ -202,6 +212,16 @@ def get_chapter_count(book, translation='NIV'):
     14
     >>> get_chapter_count('Tobit', 'CEB')
     14
+    >>> get_chapter_count('John', 'RVA')
+    21
+    >>> get_chapter_count('Juan', 'RVR1960')
+    21
+    >>> get_chapter_count('Tobit', 'BOB')
+    14
+    >>> get_chapter_count('Genesis', 'AMU')
+    0
+    >>> get_chapter_count('Psalm', 'NGU-DE')
+    150
     """
     _canonical, count = resolve_book(book, translation)
     return count
@@ -1084,18 +1104,48 @@ BIBLE_TRANSLATIONS = {
                                  aliases=GREEK_ALIASES),
     'WHNU': _build_translation('WHNU', 'Greek', '1881-Westcott-Hort-Greek-New-Testament-WHNU', mode=1,
                                aliases=GREEK_ALIASES),
-    # Spanish
+    # Spanish. The Reina-Valera Antigua entry predates the other-language catalogue and keeps its
+    # curated book list. English names are added with the other editions below.
     'RVA': {
         **get_bible_data_for_language('Español'),
         BIBLE_KEY_COPYRIGHT: 'https://www.biblegateway.com/versions/Reina-Valera-Antigua-RVA-Biblia/#copy'
     }
 }
+
+
+def _register_other_language_editions():
+    """
+    Add the Bible Gateway editions whose book lists are published in another language.
+
+    An edition that is already present, such as RVA, keeps its book list. English names are attached
+    as aliases when they differ from the published name, so a caller can ask for John or Juan.
+    """
+    for code, language, slug, list_key in OTHER_LANGUAGE_EDITIONS:
+        book_map = {}
+        aliases = {}
+        for book_id, name, chapters in BOOK_LISTS[list_key]:
+            book_map[name] = chapters
+            english = ENGLISH_BOOK_NAMES[book_id]
+            if _fold_book_name(english) != _fold_book_name(name):
+                aliases[english] = name
+        if code in BIBLE_TRANSLATIONS:
+            BIBLE_TRANSLATIONS[code].setdefault('Aliases', {}).update(aliases)
+            continue
+        BIBLE_TRANSLATIONS[code] = {
+            'Language': language,
+            'Books': book_map,
+            BIBLE_KEY_COPYRIGHT: copyright_url(slug),
+            'Aliases': aliases,
+        }
+
+
+_register_other_language_editions()
 '''
 The mapping of supported translations and associated Bible data. English book names are the common variant
-(for example 'Song Of Songs' rather than 'Song Of Solomon'). Hebrew and Greek entries use the book names
-Bible Gateway publishes, and also accept the English names. Editions that publish deuterocanonical books
-include those books under the names and chapter counts of that edition. NRSV and NRSVUE still omit them;
-the experimental NRSVUE Apocrypha extractor covers that one edition.
+(for example 'Song Of Songs' rather than 'Song Of Solomon'). Hebrew, Greek and the other-language editions
+use the book names Bible Gateway publishes, and also accept the English names. Editions that publish
+deuterocanonical books include those books under the names and chapter counts of that edition.
+NRSV and NRSVUE still omit them; the experimental NRSVUE Apocrypha extractor covers that one edition.
 '''
 
 if __name__ == "__main__":  # pragma: no cover

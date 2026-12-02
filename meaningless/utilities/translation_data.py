@@ -2,9 +2,13 @@
 # Names are the strings Bible Gateway itself uses in passage links. Chapter counts are the
 # numbered chapters on that list. This module is data only and is not fetched at runtime.
 
+from urllib.parse import quote
+
+
 def copyright_url(slug):
     """Return the Bible Gateway copyright anchor for a version slug."""
-    return f'https://www.biblegateway.com/versions/{slug}/#copy'
+    # Quote so a slug that contains spaces or non-Latin letters is still one URL path segment.
+    return f'https://www.biblegateway.com/versions/{quote(str(slug), safe="")}/#copy'
 
 
 WLC_BOOKS = {

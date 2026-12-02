@@ -404,6 +404,18 @@ class UnitTests(unittest.TestCase):
     def test_translation_wyc(self):
         self._check_translation('WYC')
 
+    def test_other_language_translations(self):
+        # One subtest per edition whose book list is published in another language.
+        # RVA keeps the test above. An edition without Nehemiah skips the Old Testament baselines.
+        from meaningless.utilities.language_catalogues import OTHER_LANGUAGE_EDITIONS
+        for code, _language, _slug, _key in OTHER_LANGUAGE_EDITIONS:
+            if code == 'RVA':
+                continue
+            contains_ot = common.get_chapter_count('Nehemiah', code) > 0
+            contains_nt = common.get_chapter_count('Matthew', code) > 0
+            with self.subTest(translation=code):
+                self._check_translation(code, contains_ot=contains_ot, contains_nt=contains_nt)
+
 
 if __name__ == "__main__":
     unittest.main()

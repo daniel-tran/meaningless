@@ -125,9 +125,81 @@ SBLGNT, TR1550, TR1894 and WHNU share one set of book titles, such as `ΚΑΤΑ 
 - TR1894 (New Testament)
 - WHNU (New Testament)
 
-## Español
+## Other languages
 
-- RVA
+Each edition uses the book names and chapter counts on its Bible Gateway book list, and also accepts the English book names. A book the edition does not publish has a chapter count of 0. Deuterocanonical books are included only when that edition lists them.
+
+- Albanian: ALB
+- Amuzgo Guerrero: AMU (New Testament)
+- Arabic: ERV-AR, NAV
+- Awadhi: ERV-AWA
+- Bengali: BERV
+- Bulgarian: BG1940, BOB (deuterocanon; Daniel 14; Psalm 151), BPB, BULG, CBT (Joel 4, Malachi 3), ERV-BG (New Testament)
+- Cebuano: APSD-CEB
+- Cherokee: CHR (New Testament)
+- Chhattisgarhi: NCA (New Testament)
+- Chichewa: CCL
+- Chinanteco de Comaltepec: CCO (New Testament)
+- Chinese: CCB, CCBT, CNVS, CNVT, CSBS (New Testament), CSBT (New Testament), CUV, CUVMPS, CUVMPT, CUVS, ERV-ZH (New Testament), RCU17SS, RCU17TS
+- Croatian: CRO (New Testament), HNZ-RI (New Testament), SHP
+- Czech: B21 (Joel 4, Malachi 3), SNC (New Testament)
+- Danish: BPH (Joel 4, Malachi 3), DN1933
+- Dutch: BB, HTB
+- Español: BLP (Joel 4, Malachi 3), BLPH (Joel 4, Malachi 3), CST, DHH, JBS, LBLA, NBLA, NBV, NTV, NVI, PDT, RVA, RVA-2015, RVC, RVR1960, RVR1977, RVR1995, SRV-BRG, TLA
+- Finnish: R1933
+- French: BDS (Joel 4, Malachi 3), LSG, NEG1979, SG21 (Joel 4, Malachi 3)
+- German: HOF (Joel 4, Malachi 3), LUTH1545, NGU-DE (New Testament and Psalms), SCH1951 (Joel 4, Malachi 3), SCH2000 (Joel 4, Malachi 3)
+- Gujarati: GERV
+- Haitian Creole: HCV, VKF (New Testament)
+- Hawai‘i Pidgin: HWP (New Testament)
+- Hiligaynon: HLGN
+- Hindi: ERV-HI, SHB (New Testament)
+- Hungarian: ERV-HU, KAR, NT-HU (Joel 4, Malachi 3)
+- Icelandic: ICELAND
+- Indonesian: AMD (New Testament)
+- Italian: BDG (New Testament), CEI (Joel 4, Malachi 3, Daniel 14), LND, NR1994, NR2006
+- Jakaltek: JAC (New Testament)
+- Japanese: JERV (New Testament), JLB
+- K'iche': QUT (New Testament)
+- Kannada: KERV
+- Kaqchikel: CKW (New Testament)
+- Kekchi: KEK (New Testament)
+- Korean: KLB, KOERV
+- Latin: VULGATE (Daniel 14, Esther 16)
+- Low German: REIMER (New Testament, Psalms and Proverbs)
+- Luganda: LCB
+- Macedonian: MNT (New Testament)
+- Mam: MVC (New Testament), MVJ (New Testament)
+- Maori: MAORI
+- Marathi: ERV-MR
+- Nahuatl: NGU (New Testament)
+- Nepali: ERV-NE
+- Norwegian: DNB1930, LB (New Testament)
+- Oriya: ERV-OR
+- Pipil: NBTN (New Testament)
+- Polish: NP (New Testament), SZ-PL (New Testament), UBG (New Testament, Psalms and Proverbs)
+- Portuguese: ARC, NTLH, NVI-PT, NVT, OL, VFL
+- Punjabi: ERV-PA
+- Quichua: MTDS (New Testament)
+- Romanian: NTLR, RMNN
+- Russian: CARS, CARSA, CARST, ERV-RU, NRT, RUSV
+- Serbian: ERV-SR, NSP
+- Slovak: NPK (New Testament)
+- Somali: SOM
+- Sorani: KSS
+- Swahili: SNT (New Testament), TKU (New Testament)
+- Swedish: NUB, SFB, SFB15, SV1917, SVL
+- Tagalog: ABTAG1978, ABTAG2001, ADB1905, ASND, FSV (New Testament), MBBTAG, MBBTAG-DC (Joel 4, Malachi 3, Daniel 14), SND (New Testament)
+- Tamil: ERV-TA
+- Telugu: TERV
+- Thai: ERV-TH, NTV-BIBLE, TNCV
+- Twi: NA-TWI (New Testament and Psalms)
+- Ukrainian: ERV-UK, UKR
+- Urdu: ERV-UR
+- Uspanteko: USP (New Testament)
+- Vietnamese: BD2011, BPT, NVB
+- Welsh: BWM
+- Yoruba: BYO
 
 ## Not supported yet
 
@@ -135,7 +207,7 @@ These Bible Gateway editions are still unsupported:
 
 - **MSG** and **PHILLIPS** number passages in ranges (for example verses 2–11 as one block) that do not map onto one verse number per passage.
 - **CJB** and **NMB** were removed after numbering regressions on Bible Gateway (CJB psalms that start at verse 0, and NMB no longer returning Mark 9:1 on its own). Those regressions are still present.
-- **Other languages** (including Latin, German, French, further Spanish editions, and Chinese) need a verified book-name catalogue of their own. The same alias, testament and chapter-count mechanism used for Hebrew and Greek is how those would be added. Audio-only and PDF-only editions have no passage text to extract.
+- Editions with no passage text to extract: the New Amharic Standard Version, Pavithar Bible, Bible Kralická, the Farsi New Testament, Kitaaba Qulqulluu, and the 1979 Slovak Bible.
 
 # Usage
 

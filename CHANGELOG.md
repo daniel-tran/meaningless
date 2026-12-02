@@ -9,7 +9,8 @@
 - Omitted Expanded Bible expansion notes, The Voice commentary asides, and inline section headings such as those in the NABRE, unless `show_inline_notes`, `show_commentary_asides`, or `show_inline_headings` is set
 - Added `show_italics` to keep italic words, such as NKJV words supplied for clarity, as Unicode italic letters. Digits and punctuation stay upright
 - The Mounce reverse interlinear keeps each English word together with its transliterated lemma
-- MSG, PHILLIPS, CJB, NMB, and non-English editions other than Hebrew, Greek and the existing Reina-Valera Antigua translation remain unsupported
+- Added the remaining Bible Gateway editions that publish passage text in languages other than English, Hebrew and Greek. Each edition uses the book names and chapter counts from its own book list and also accepts English book names. Deuterocanonical books are included when that edition lists them
+- MSG, PHILLIPS, CJB and NMB remain unsupported, as do editions that publish no passage text
 - System tests for omitted passages download only the chapters that contain the checked verses, and a missing testament is skipped. The newly supported editions are included in that system test.
 
 ## 1.4.0
